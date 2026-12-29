@@ -16,6 +16,8 @@ public class EditModel : PageModel
 
     [BindProperty] public PoInput Input { get; set; } = new();
     public PurchaseOrder? Existing { get; private set; }
+    // ?admin=1: an admin changing a stored form (any folder). Needs a reason; signatures are kept.
+    [BindProperty(SupportsGet = true, Name = "admin")] public bool AdminMode { get; set; }
     public FormSchema Form { get; private set; } = DefaultForm.Create();          // the form to fill in
     public List<string> Answer(string key) => Input.Answers.GetValueOrDefault(key) ?? new();
     public User? Me => _current.User;
@@ -46,7 +48,7 @@ public class EditModel : PageModel
                 RequesterEmail = Existing.RequesterEmail,
                 SupplierName = Existing.SupplierName,
                 Department = Existing.Department,
-                NeededBy = Existing.NeededBy < DateTime.Today ? DateTime.Today : Existing.NeededBy,
+                NeededBy = AdminMode || Existing.NeededBy >= DateTime.Today ? Existing.NeededBy : DateTime.Today,
                 Currency = Existing.Currency,
                 Lines = Existing.Lines.Select(l => new LineItem { Description = l.Description, Quantity = l.Quantity, UnitAmount = l.UnitAmount }).ToList(),
                 Answers = Existing.Answers.ToDictionary(a => a.Key, a => a.Value.ToList())
@@ -73,6 +75,12 @@ public class EditModel : PageModel
             {
                 var check = LoadExisting(poId);
                 if (check != null) return check;
+                if (AdminMode)
+                {
+                    _workflow.AdminEdit(poId, Me, Input, Input.Comment);
+                    TempData["Message"] = $"{Existing!.Number} was changed. The change is in its History.";
+                    return RedirectToPage("/Orders", new { id = poId, f = "all" });
+                }
                 _workflow.Resubmit(poId, Me, Input);
                 TempData["Message"] = $"{Existing!.Number} was corrected and sent again.";
                 return RedirectToPage("/Orders", new { id = poId });
@@ -117,6 +125,7 @@ public class EditModel : PageModel
     {
         Existing = _store.Read(d => d.Orders.FirstOrDefault(o => o.Id == id));
         if (Existing == null) return NotFound();
+        if (AdminMode) return Me!.HasAdminRights ? null : Forbid();
         // Only the requester can edit, and only when it has been sent back to them.
         if (Existing.RequesterId != Me!.Id || Existing.Stage != Stage.ReturnedToRequester)
             return RedirectToPage("/Orders", new { id });

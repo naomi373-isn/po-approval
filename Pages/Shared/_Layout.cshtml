@@ -29,6 +29,7 @@
             <nav class="sn-links">
                 <a class="@Active("/Orders")" href="/Orders" title="Purchase orders"><span class="ic">▤</span><span class="sn-text">Orders</span>@if (myTasks > 0) { <span class="sn-badge">@myTasks</span> }</a>
                 <a class="@(path.Equals("/Requests/Edit", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="/Requests/Edit" title="New request"><span class="ic">＋</span><span class="sn-text">New order</span></a>
+                <a class="@Active("/Repository")" href="/Repository" title="Repository"><span class="ic">▦</span><span class="sn-text">Repository</span></a>
                 <a class="@Active("/Outbox")" href="/Outbox" title="My emails"><span class="ic">✉</span><span class="sn-text">Emails</span></a>
                 @if (Permissions.CanAdminister(me))
                 {

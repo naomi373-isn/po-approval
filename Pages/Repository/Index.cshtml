@@ -1,0 +1,58 @@
+@page
+@model PoApproval.Pages.Repository.IndexModel
+@{
+    ViewData["Title"] = "Repository";
+    string Icon(string f) => f switch { "Approved" => "✓", "Rejected" => "↩", "Withdrawn" => "–", _ => "…" };
+}
+<div class="repo">
+    <aside class="repo-folders">
+        <h1>Repository</h1>
+        @foreach (var f in WorkflowService.Folders)
+        {
+            <a class="folder @(f == Model.Folder ? "on" : "")" href="?folder=@Uri.EscapeDataString(f)&dept=@Model.Dept&q=@Model.Query">
+                <span class="fi">@Icon(f)</span><span class="fn">@f</span><span class="fc">@Model.Counts[f]</span>
+            </a>
+        }
+        <p class="muted small repo-note">@(Model.IsAdmin ? "You can edit stored forms. Every change is logged." : "Read only. Only an admin can change a stored form.")</p>
+    </aside>
+
+    <section class="repo-main">
+        <form method="get" class="repo-bar">
+            <input type="hidden" name="folder" value="@Model.Folder" />
+            <h2>@Model.Folder <span class="muted">(@Model.Docs.Count)</span></h2>
+            <select class="form-select" name="dept" onchange="this.form.submit()" aria-label="Department">
+                <option value="">All departments</option>
+                @foreach (var d in Departments.All) { <option value="@d" selected="@(Model.Dept == d)">@d</option> }
+            </select>
+            <input class="form-control" name="q" value="@Model.Query" placeholder="Search PO, supplier, requester" aria-label="Search" />
+        </form>
+
+        @if (Model.Docs.Count == 0)
+        {
+            <div class="empty">No forms in this folder.</div>
+        }
+        else
+        {
+            <table class="repo-table">
+                <thead><tr><th>PO</th><th>Supplier</th><th>Department</th><th>Requester</th><th class="r">Amount</th><th>Last change</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var doc in Model.Docs)
+                {
+                    <tr>
+                        <td><a href="/Orders/@doc.Id?f=all"><b>@doc.Number</b></a></td>
+                        <td>@doc.Supplier</td>
+                        <td>@doc.Department</td>
+                        <td>@doc.Requester</td>
+                        <td class="r">@doc.Amount</td>
+                        <td class="muted small">@doc.Changed.ToString("d MMM yyyy, HH:mm") · @doc.ChangedBy@if (doc.EditedByAdmin) { <span class="tag-edited" title="Changed by an admin at some point">edited</span> }</td>
+                        <td class="r nowrap">
+                            <a class="btn btn-sm btn-light" href="/Orders/@doc.Id?f=all">Open</a>
+                            @if (Model.IsAdmin) { <a class="btn btn-sm btn-outline-primary" href="/Requests/Edit/@doc.Id?admin=true">Edit</a> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+</div>

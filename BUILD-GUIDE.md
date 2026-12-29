@@ -52,6 +52,14 @@ Later approvers don't have to check corrections that were already resolved. Ever
 - **What each person sees:** the approver whose turn it is gets the decision panel; the requester gets "what to correct" when it is sent back; everyone else sees where it is and who signed.
 - **Print / save as PDF** opens a clean copy that shows who approved what, and when, with signatures.
 
+## Repository (menu › Repository)
+
+Every form is stored in a folder by where it is: **Awaiting response**, **Rejected**, **Approved**, **Withdrawn**, with counts, a department filter and search. Everyone sees the forms they may open; admins see all of them.
+
+- **Only admins can edit a stored form**, in any folder (the **Edit** button in the repository or on the order). They must give a **reason**. Signatures are kept as they are.
+- Every admin change is logged in the order's **History** as "Edited by admin" with before → after, written to the audit log, and emailed to the requester. Forms changed by an admin show an *edited* tag.
+- If an admin changes the amounts or department of an order that is still waiting for approval, its approvals restart and the amount picks the approver again. On an approved order the change is recorded and the archived copy is updated; it is not sent for approval again.
+
 ## The form
 
 - **Supplier** suggests known suppliers as you type (from earlier orders and a starter list), but any name can be typed.

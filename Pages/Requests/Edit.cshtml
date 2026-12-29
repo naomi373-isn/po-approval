@@ -3,7 +3,8 @@
 @{
     var po = Model.Existing;
     var form = Model.Form;
-    ViewData["Title"] = po == null ? "New order" : $"Fix {po.Number}";
+    var admin = Model.AdminMode && po != null;
+    ViewData["Title"] = po == null ? "New order" : admin ? $"Edit {po.Number}" : $"Fix {po.Number}";
     var today = DateTime.Today.ToString("yyyy-MM-dd");
     var inv = System.Globalization.CultureInfo.InvariantCulture;
 
@@ -23,10 +24,14 @@
 <div class="form-wrap">
 <div class="fw-head">
     <h1>@ViewData["Title"]</h1>
-    <a class="fw-close" href="@(po == null ? "/Orders" : $"/Orders/{po.Id}")" title="Close" aria-label="Close">✕</a>
+    <a class="fw-close" href="@(po == null ? "/Orders" : admin ? $"/Orders/{po.Id}?f=all" : $"/Orders/{po.Id}")" title="Close" aria-label="Close">✕</a>
 </div>
 
-@if (po != null)
+@if (admin)
+{
+    <div class="note-bar"><b>Admin edit</b> · Folder: @WorkflowService.FolderOf(po!). Signatures stay as they are. Every change is logged in the order’s History, and the requester gets an email.</div>
+}
+else if (po != null)
 {
     var last = po.History.LastOrDefault(h => h.Outcome == Outcome.Rejected);
     <div class="note-bar bad"><b>Rejected</b> · @last?.UserName@(last?.Comment != null ? $": “{last.Comment}”" : "")</div>
@@ -36,7 +41,8 @@
     <div class="banner banner-error">@foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <div>@e.ErrorMessage</div> }</div>
 }
 
-<form method="post" id="po-form" novalidate data-confirm="@(po == null ? "Submit order?" : "Resubmit?")" data-confirm-ok="@(po == null ? "Submit" : "Resubmit")">
+<form method="post" id="po-form" novalidate data-confirm="@(po == null ? "Submit order?" : admin ? "Save changes?" : "Resubmit?")" data-confirm-ok="@(po == null ? "Submit" : admin ? "Save" : "Resubmit")">
+        @if (admin) { <input type="hidden" name="admin" value="true" /> }
         <div class="form-card">
             @foreach (var sec in form.Sections)
             {
@@ -73,7 +79,7 @@
                                     break;
                                 case FieldType.DateNeeded:
                                     <label class="form-label" for="needed">@f.Label</label>
-                                    <input class="form-control date-input" id="needed" type="date" name="Input.NeededBy" value="@Model.Input.NeededBy.ToString("yyyy-MM-dd")" min="@today" required />
+                                    <input class="form-control date-input" id="needed" type="date" name="Input.NeededBy" value="@Model.Input.NeededBy.ToString("yyyy-MM-dd")" min="@(admin ? null : today)" required />
                                     break;
                                 case FieldType.Currency:
                                     <label class="form-label" for="currency">@f.Label</label>
@@ -107,6 +113,11 @@
                                             <dt>Incl. VAT</dt><dd id="t-in">0.00</dd>
                                         </dl>
                                     </div>
+                                    break;
+                                case FieldType.RequesterSignature when admin:
+                                    <span class="form-label d-block">@f.Label</span>
+                                    @if (po!.RequesterSignature != null) { <img class="sig-img sm" src="@po.RequesterSignature" alt="Signature" /> }
+                                    <div class="muted small">Signed by @po.RequesterName@(po.RequesterSignedAt is DateTime sa ? $", {sa:d MMM yyyy HH:mm}" : ""). Kept as is.</div>
                                     break;
                                 case FieldType.RequesterSignature:
                                     <span class="form-label d-block">@f.Label</span>
@@ -165,15 +176,19 @@
             }
 
         <div class="fw-foot">
-            <div class="fw-route">
+            <div class="fw-route" @(admin && !po!.IsWithReviewer ? "hidden" : null)>
                 <div><span class="muted">Approver:</span> <b id="route"></b></div>
                 <div class="muted small" id="route-why"></div>
             </div>
-            @if (po != null)
+            @if (admin)
+            {
+                <input class="form-control fw-note" id="corr-note" name="Input.Comment" maxlength="1000" placeholder="Reason for the change" value="@Model.Input.Comment" aria-label="Reason for the change" required />
+            }
+            else if (po != null)
             {
                 <input class="form-control fw-note" id="corr-note" name="Input.Comment" maxlength="1000" placeholder="Note (optional)" value="@Model.Input.Comment" aria-label="Note" />
             }
-            <button class="btn btn-primary" type="submit">@(po == null ? "Submit" : "Resubmit")</button>
+            <button class="btn btn-primary" type="submit">@(po == null ? "Submit" : admin ? "Save changes" : "Resubmit")</button>
         </div>
         <div class="err px-3 pb-2" id="form-error" role="alert"></div>
         </div>
@@ -267,6 +282,8 @@
         }
         const sig = form.querySelector('input[name="Input.Signature"]');
         if (sig && !sig.value) { e.preventDefault(); err.textContent = 'Sign first.'; sig.closest('[data-sigpad]').scrollIntoView({ block: 'center' }); return; }
+        const reason = @(admin ? "true" : "false") ? document.getElementById('corr-note') : null;
+        if (reason && !reason.value.trim()) { e.preventDefault(); err.textContent = 'Give a reason for the change.'; reason.focus(); return; }
         const dep = document.querySelector('input[name="Input.Department"]:checked')?.value;
         e.detail.confirm = {
             title: form.dataset.confirm,

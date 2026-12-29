@@ -40,7 +40,8 @@ public enum Outcome
     Resubmitted,
     Approved,
     Rejected,
-    Withdrawn
+    Withdrawn,
+    AdminEdited      // an admin changed a stored form (with a reason); logged before → after
 }
 
 public static class Departments

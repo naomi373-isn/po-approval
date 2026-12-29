@@ -228,6 +228,74 @@ public class WorkflowService
         });
     }
 
+    // ---------- Admin edit of a stored form ----------
+    // Only admins. Any folder (awaiting, rejected, approved, withdrawn). A reason is required and every
+    // change is logged before → after. Signatures stay as they are. If an order that is still waiting for
+    // approval has its amounts or department changed, its approvals restart (the route may change).
+    public void AdminEdit(int poId, User admin, PoInput input, string? reason)
+    {
+        if (!admin.HasAdminRights) throw new WorkflowException("Only an admin can change a stored form.");
+        reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (reason == null) throw new WorkflowException("Give a reason for the change.");
+
+        _store.Write(d =>
+        {
+            var po = d.Orders.FirstOrDefault(o => o.Id == poId) ?? throw new WorkflowException("Purchase order not found.");
+            var form = d.FormFor(po);
+            Validate(form, input, d, adminEdit: true);
+            var requester = d.Users.FirstOrDefault(u => u.Id == po.RequesterId) ?? admin;
+
+            var oldMoney = MoneyKey(po);
+            var oldDepartment = po.Department;
+            var oldTotal = po.Total;
+            var before = Snapshot(po, form);
+            var draft = new PurchaseOrder { VatRate = po.VatRate };
+            CopyInput(draft, input, form, requester);
+            var changes = Diff(before, Snapshot(draft, form), form);
+            if (draft.Total != oldTotal)
+                changes.Add(new FieldChange { Key = "LineItems", Label = "Amount", Before = $"{po.Currency} {oldTotal:N2}", After = $"{draft.Currency} {draft.Total:N2}" });
+            if (changes.Count == 0) throw new WorkflowException("Nothing changed.");
+
+            var signature = po.RequesterSignature;
+            var signedAt = po.RequesterSignedAt;
+            input.Signature = null;
+            CopyInput(po, input, form, requester);
+            po.RequesterSignature = signature;
+            po.RequesterSignedAt = signedAt;
+            RememberSupplier(d, po.SupplierName);
+
+            var entry = AddHistory(po, admin, Outcome.AdminEdited, "Edited by admin", comment: reason, role: admin.RoleText + " · Admin");
+            entry.Changes = changes;
+            DataStore.Log(d, admin, $"{po.Number}: edited by admin", $"{changes.Count} change(s). {reason}");
+
+            var restart = po.IsWithReviewer && (MoneyKey(po) != oldMoney || po.Department != oldDepartment);
+            if (restart)
+            {
+                po.Revision++;
+                po.ApprovalsFromRevision = po.Revision;
+                entry.RestartedApprovals = po.History.Any(h => h.Outcome == Outcome.Approved);
+                Advance(d, po, FirstStage(po));
+            }
+            if (po.Stage == Stage.Approved) Archive(d, po);    // keep the filed copy in step
+
+            if (po.RequesterId != admin.Id)
+                Notify(d, po.RequesterId, po.RequesterEmail, po, "changed by an admin",
+                    $"Dear {po.RequesterName},\n\n{admin.Name} (admin) changed {po.Number}.\nReason: {reason}\n\n" +
+                    string.Join("\n", changes.Select(c => $"- {c.Label}: {c.Before} → {c.After}")));
+            return 0;
+        });
+    }
+
+    // Repository folders: where a stored form sits.
+    public static string FolderOf(PurchaseOrder po) => po.Stage switch
+    {
+        Stage.Approved => "Approved",
+        Stage.Withdrawn => "Withdrawn",
+        Stage.ReturnedToRequester => "Rejected",
+        _ => "Awaiting response"
+    };
+    public static readonly string[] Folders = { "Awaiting response", "Rejected", "Approved", "Withdrawn" };
+
     // ---------- Who must act ----------
     public User? FindAssignee(AppData d, PurchaseOrder po) => po.Stage switch
     {
@@ -511,12 +579,12 @@ public class WorkflowService
         (values ?? new()).Select(v => (v ?? "").Trim()).Where(v => v.Length > 0).ToList();
 
     // Strict checks, driven by the form the order is filled in on.
-    private static void Validate(FormSchema form, PoInput input, AppData d)
+    private static void Validate(FormSchema form, PoInput input, AppData d, bool adminEdit = false)
     {
         var problems = new List<string>();
         FieldDef? F(FieldType t) => form.FieldOfType(t);
 
-        if (F(FieldType.DateNeeded) is { } fdn && input.NeededBy.Date < DateTime.Today) problems.Add($"“{fdn.Label}” can’t be in the past.");
+        if (!adminEdit && F(FieldType.DateNeeded) is { } fdn && input.NeededBy.Date < DateTime.Today) problems.Add($"“{fdn.Label}” can’t be in the past.");
         if (!Departments.All.Contains(input.Department)) problems.Add($"Choose a “{F(FieldType.Department)?.Label ?? "department"}”.");
         if (F(FieldType.Supplier) is { Required: true } fs && string.IsNullOrWhiteSpace(input.SupplierName))
             problems.Add($"Fill in “{fs.Label}”.");
@@ -536,7 +604,7 @@ public class WorkflowService
             problems.Add($"Fill in “{fn.Label}”.");
         if (string.IsNullOrWhiteSpace(input.RequesterEmail) || !input.RequesterEmail.Contains('@') || !input.RequesterEmail.Contains('.'))
             problems.Add($"Enter a valid “{F(FieldType.RequesterEmail)?.Label ?? "email address"}”.");
-        if (F(FieldType.RequesterSignature) is { } fsig && !Signatures.IsValid(input.Signature))
+        if (!adminEdit && F(FieldType.RequesterSignature) is { } fsig && !Signatures.IsValid(input.Signature))
             problems.Add($"Sign the form (“{fsig.Label}”).");
 
         foreach (var f in form.AllFields.Where(f => !f.IsBuiltIn))

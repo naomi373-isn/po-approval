@@ -18,7 +18,9 @@
         <h2>@(string.IsNullOrWhiteSpace(po.SupplierName) ? "—" : po.SupplierName)</h2>
         <div class="dh-sub">@po.Department · @po.RequesterName · @po.CreatedAt.ToString("d MMM yyyy")</div>
     </div>
-    <div class="dh-total"><b>@po.TotalText</b><span>incl. VAT</span></div>
+    <div class="dh-total"><b>@po.TotalText</b><span>incl. VAT</span>
+        @if (Model.IsAdmin) { <a class="btn btn-sm btn-outline-primary mt-1" href="/Requests/Edit/@po.Id?admin=true" title="Admin: change this stored form">Edit</a> }
+    </div>
 </header>
 
 <partial name="_Progress" model="po" />

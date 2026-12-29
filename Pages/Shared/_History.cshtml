@@ -15,7 +15,7 @@
             <tr class="version-row"><td colspan="3">v@(rev.Key)</td></tr>
             @foreach (var h in rev.Reverse())
             {
-                var tone = h.Outcome is Outcome.Rejected or Outcome.Withdrawn ? "bad" : h.Outcome == Outcome.Approved ? "good" : "";
+                var tone = h.Outcome is Outcome.Rejected or Outcome.Withdrawn ? "bad" : h.Outcome == Outcome.Approved ? "good" : h.Outcome == Outcome.AdminEdited ? "warn" : "";
                 <tr>
                     <td class="when">@h.At.ToString("d MMM")<small>@h.At.ToString("HH:mm")</small></td>
                     <td><strong>@h.UserName</strong><div class="muted small">@(h.RoleText ?? h.StepName)</div></td>
@@ -66,6 +66,7 @@
         Outcome.Approved => "Approved",
         Outcome.Rejected => "Rejected",
         Outcome.Withdrawn => "Withdrawn",
+        Outcome.AdminEdited => "Edited by admin",
         _ => o.ToString()
     };
 }

@@ -49,6 +49,7 @@ public class OrdersModel : PageModel
     public string? AssigneeName { get; private set; }
     public bool NotAllowed { get; private set; }
     public bool AdminView { get; private set; }
+    public bool IsAdmin { get; private set; }                          // admins can edit any stored form
     public List<OrderRow> Related { get; private set; } = new();     // other orders with the same supplier
     public List<(Stage Stage, string Label)> Route { get; private set; } = new();
     public Dictionary<Stage, string> RouteNames { get; private set; } = new();
@@ -192,6 +193,7 @@ public class OrdersModel : PageModel
         }
 
         Order = po;
+        IsAdmin = me.HasAdminRights;
         (Form, AssigneeName, Related, RouteNames) = _store.Read(d => (
             d.FormFor(po).Copy(),
             d.Users.FirstOrDefault(u => u.Id == po.AssigneeId)?.Name,
