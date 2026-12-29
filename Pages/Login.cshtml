@@ -1,0 +1,65 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "Sign in";
+    Layout = "_AuthLayout";
+}
+<div class="auth-card panel">
+    <div class="auth-brand"><span class="brand-mark">PO</span> Purchase Orders</div>
+    <h1>Sign in</h1>
+    <p class="muted">Use your work email and password.</p>
+
+    @if (Model.Error != null)
+    {
+        <div class="banner banner-error" role="alert">@Model.Error</div>
+    }
+
+    <form method="post" asp-route-returnUrl="@Model.ReturnUrl">
+        <label class="form-label" for="email">Email</label>
+        <input class="form-control" id="email" name="Email" type="email" value="@Model.Email" autocomplete="username" required autofocus />
+        <label class="form-label mt-3" for="password">Password</label>
+        <div class="pw-wrap">
+            <input class="form-control" id="password" name="Password" type="password" autocomplete="current-password" required />
+            <button type="button" class="link-btn pw-toggle" aria-label="Show password">Show</button>
+        </div>
+        <button class="btn btn-primary btn-lg w-100 mt-4">Sign in</button>
+    </form>
+    <p class="hint mt-3 mb-0">After 5 wrong passwords the account is locked for 15 minutes. Forgot your password? Ask an admin to reset it.</p>
+</div>
+
+@if (Model.ShowDemoAccounts)
+{
+    <div class="auth-card panel demo-accounts">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong>Demo accounts</strong>
+            <span class="status status-warn">Development only</span>
+        </div>
+        <p class="muted small">Click a row to fill in the sign-in form. These are listed in LOGINS.md.</p>
+        <table class="log">
+            <tbody>
+                @foreach (var a in PoApproval.Data.Seeder.DemoAccounts)
+                {
+                    <tr class="demo-row" data-email="@a.Email" data-pw="@a.Password">
+                        <td><strong>@a.Name</strong>@if (a.Admin) { <span class="status status-ok ms-1">Admin</span> }<div class="muted small">@a.Email</div></td>
+                        <td class="text-end"><code>@a.Password</code></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@section Scripts {
+<script>
+    document.querySelector('.pw-toggle').addEventListener('click', e => {
+        const pw = document.getElementById('password');
+        pw.type = pw.type === 'password' ? 'text' : 'password';
+        e.target.textContent = pw.type === 'password' ? 'Show' : 'Hide';
+    });
+    document.querySelectorAll('.demo-row').forEach(r => r.addEventListener('click', () => {
+        document.getElementById('email').value = r.dataset.email;
+        document.getElementById('password').value = r.dataset.pw;
+        document.getElementById('password').focus();
+    }));
+</script>
+}

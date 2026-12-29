@@ -1,0 +1,12 @@
+@{
+    var path = Context.Request.Path.Value ?? "";
+    string A(string p) => path.Equals(p, StringComparison.OrdinalIgnoreCase) || (p != "/Admin" && path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ? "tab active" : "tab";
+}
+<div class="tabs">
+    <a class="@A("/Admin")" href="/Admin">Overview</a>
+    <a class="@A("/Admin/Users")" href="/Admin/Users">Users</a>
+    <a class="@A("/Admin/Form")" href="/Admin/Form">Form builder</a>
+    <a class="@A("/Admin/Orders")" href="/Admin/Orders">All orders</a>
+    <a class="@A("/Admin/Audit")" href="/Admin/Audit">Audit log</a>
+    <a class="@A("/Admin/Permissions")" href="/Admin/Permissions">Roles &amp; permissions</a>
+</div>

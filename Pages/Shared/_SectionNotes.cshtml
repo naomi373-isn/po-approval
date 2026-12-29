@@ -1,0 +1,29 @@
+@model (PoApproval.Models.PurchaseOrder? Order, string FieldKey, bool OpenOnly, PoApproval.Models.FormSchema Form)
+@* The errors found on one field, in that field's colour, each with its status. *@
+@if (Model.Order != null)
+{
+    var color = Model.Form.ColorFor(Model.FieldKey);
+    foreach (var issue in Model.Order.IssuesFor(Model.FieldKey, Model.OpenOnly))
+    {
+        var (text, tone) = issue.Status switch
+        {
+            IssueStatus.Fixed => ("Resolved", "ok"),
+            IssueStatus.NotAnError => ("Not an error", "grey"),
+            _ => ("Open", "bad")
+        };
+        <div class="note @(issue.Status == IssueStatus.Open ? "" : "note-closed")" style="--mk:@color">
+            <span class="note-tag">@issue.Label</span>
+            <div class="flex-grow-1">
+                <div class="note-text">@issue.Comment</div>
+                <div class="note-by">
+                    @issue.RaisedByName
+                    @if (issue.CheckedByName != null && issue.Status != IssueStatus.Open)
+                    {
+                        <span> · checked by @issue.CheckedByName</span>
+                    }
+                </div>
+            </div>
+            <span class="status status-@tone">@text</span>
+        </div>
+    }
+}

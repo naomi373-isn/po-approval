@@ -1,0 +1,38 @@
+@page
+@inject CurrentUser Current
+@{
+    ViewData["Title"] = "My account";
+    var me = Current.User!;
+}
+<div class="page-head">
+    <h1>My account</h1>
+    <p>Your details, your role and what you are allowed to do.</p>
+</div>
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="panel">
+            <div class="panel-head">Details</div>
+            <div class="panel-body">
+                <dl class="facts">
+                    <dt>Name</dt><dd>@me.Name</dd>
+                    <dt>Email (sign-in)</dt><dd>@me.Email</dd>
+                    <dt>Role</dt><dd>@me.RoleText</dd>
+                    <dt>Admin</dt><dd>@(me.HasAdminRights ? "Yes" : "No")</dd>
+                    <dt>Last sign-in</dt><dd>@(me.LastSignInAt?.ToString("d MMM yyyy, HH:mm") ?? "–")</dd>
+                </dl>
+                <a class="btn btn-outline-primary w-100" asp-page="/Account/ChangePassword">Change password</a>
+                <p class="hint mt-2 mb-0">Only an admin can change your name, email, role or admin rights.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="panel">
+            <div class="panel-head">What you can do</div>
+            <div class="panel-body">
+                <ul class="can-list">
+                    @foreach (var p in Permissions.Describe(me)) { <li>@p</li> }
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>

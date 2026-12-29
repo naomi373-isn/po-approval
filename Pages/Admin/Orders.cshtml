@@ -1,0 +1,19 @@
+@page
+@inject PoApproval.Data.DataStore Store
+@inject WorkflowService Workflow
+@{
+    ViewData["Title"] = "All orders";
+    var rows = Store.Read(d => d.Orders.OrderByDescending(o => o.Id).Select(o => new PoApproval.Pages.OrderRow(
+        o.Id, o.Number, string.IsNullOrWhiteSpace(o.SupplierName) ? "—" : o.SupplierName, o.Department, o.TotalText, o.Stage.ToString(), Workflow.StepName(o),
+        d.Users.FirstOrDefault(u => u.Id == o.AssigneeId)?.Name ?? (o.IsFinished ? "Finished" : "Nobody (role empty)"),
+        o.Revision, o.Stage == Stage.Approved ? "Approved" : o.Stage == Stage.Withdrawn ? "Withdrawn" : o.AssigneeId == null ? "No owner" : "In progress",
+        o.Stage == Stage.Approved ? "ok" : o.AssigneeId == null && !o.IsFinished ? "bad" : "grey", o.OpenIssues.Count)).ToList());
+}
+<div class="page-head">
+    <h1>All purchase orders</h1>
+    <p>Admin oversight: every order, read only. Admins can only act on an order when it is their own task.</p>
+</div>
+<partial name="_AdminNav" />
+<div class="panel">
+    @if (rows.Count == 0) { <div class="empty">No purchase orders yet.</div> } else { <partial name="_OrderTable" model="rows" /> }
+</div>

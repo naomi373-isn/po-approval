@@ -1,0 +1,42 @@
+@model PoApproval.Models.PurchaseOrder
+@inject WorkflowService Workflow
+@*
+    Who signed what, and when: the requester, then each decision that still counts.
+    Steps still to come are shown as "Waiting", so everyone can see how far it has gone.
+*@
+@{
+    var signOffs = Model.SignOffs();
+    var route = Workflow.Route(Model);
+    var done = signOffs.Select(s => s.Stage).ToHashSet();
+}
+<div class="signoff">
+    <div class="kv-title">Sign-off</div>
+    <div class="so-grid">
+        <div class="so-card">
+            <div class="so-role">Requester</div>
+            <div class="so-name">@Model.RequesterName</div>
+            @if (Model.RequesterSignature != null) { <img class="sig-img" src="@Model.RequesterSignature" alt="Signature of @Model.RequesterName" /> }
+            <div class="so-when">@Model.RequesterSignedAt?.ToString("d MMM, HH:mm")</div>
+        </div>
+        @foreach (var s in signOffs)
+        {
+            <div class="so-card ok">
+                <div class="so-role">@s.RoleText</div>
+                <div class="so-name">@s.UserName <span class="so-tick">✓</span></div>
+                @if (s.Signature != null) { <img class="sig-img" src="@s.Signature" alt="Signature of @s.UserName" /> }
+                <div class="so-when">@s.At.ToString("d MMM, HH:mm")</div>
+            </div>
+        }
+        @if (!Model.IsFinished)
+        {
+            foreach (var r in route.Where(r => !done.Contains(r.Stage)))
+            {
+                <div class="so-card waiting">
+                    <div class="so-role">@r.Label</div>
+                    <div class="so-name muted">@(Model.Stage == r.Stage ? "Now" : "Waiting")</div>
+                    <div class="so-empty">—</div>
+                </div>
+            }
+        }
+    </div>
+</div>

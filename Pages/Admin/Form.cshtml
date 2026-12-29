@@ -1,0 +1,273 @@
+@page
+@model PoApproval.Pages.Admin.FormModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Form builder";
+    var json = JsonSerializer.Serialize(Model.Working, PoApproval.Pages.Admin.FormModel.Json);
+    // Facts about each field type, for the builder (names, which are built in, which can't be removed and why).
+    var types = Enum.GetValues<FieldType>().ToDictionary(t => t.ToString(), t =>
+    {
+        var f = new FieldDef { Type = t };
+        return new { text = f.TypeText, builtIn = f.IsBuiltIn, locked = f.IsLocked, why = f.LockReason, options = f.HasOptions };
+    });
+    var typesJson = JsonSerializer.Serialize(types);
+}
+<div class="page-head">
+    <h1>Form builder</h1>
+    <p>Change the purchase order form: rename, move, add or remove sections and fields. Changes are a <strong>draft</strong> until you <strong>publish</strong>. Orders already filled in keep the version they were made on.</p>
+</div>
+<partial name="_AdminNav" />
+
+@if (Model.Problems.Count > 0)
+{
+    <div class="banner banner-error" role="alert">
+        <div class="banner-title">Not saved. Please fix:</div>
+        @foreach (var p in Model.Problems) { <div>@p</div> }
+    </div>
+}
+
+<div class="draft-bar panel mb-4">
+    <div>
+        <strong>@(Model.HasDraft ? $"Draft of version {Model.Working.Version}" : $"Editing a copy of live version {Model.Live.Version}")</strong>
+        <span class="status @(Model.HasDraft ? "status-warn" : "status-ok") ms-2" id="draft-state">@(Model.HasDraft ? "Unpublished draft" : "Same as live")</span>
+        <span class="status status-bad ms-1" id="unsaved" hidden>Unsaved changes</span>
+        <div class="muted small">Live: version @Model.Live.Version, published @Model.Live.PublishedAt?.ToString("d MMM yyyy, HH:mm") by @Model.Live.PublishedBy</div>
+    </div>
+    <form method="post" id="builder-form" class="d-flex gap-2 align-items-center flex-wrap" data-confirm="Are you sure?">
+        <input type="hidden" name="schema" id="schema-input" />
+        <input class="form-control" name="note" id="publish-note" placeholder="What changed? (needed to publish)" style="width:260px" />
+        <button class="btn btn-outline-primary" formaction="?handler=Save" data-confirm-title="Save this draft?" data-confirm-body="Requesters keep seeing the live form until you publish." data-confirm-ok="Yes, save draft">Save draft</button>
+        <button class="btn btn-primary" formaction="?handler=Publish" id="publish-btn" data-confirm-title="Publish this form?" data-confirm-body="Every new request will use it straight away. Orders already filled in keep their own version." data-confirm-ok="Yes, publish" data-confirm-tone="success">Publish</button>
+    </form>
+    @if (Model.HasDraft)
+    {
+        <form method="post" asp-page-handler="Discard" data-confirm="Throw away this draft?" data-confirm-body="Your unpublished changes are lost. The live form doesn’t change." data-confirm-ok="Yes, discard" data-confirm-tone="danger">
+            <button class="btn btn-link text-danger">Discard draft</button>
+        </form>
+    }
+</div>
+
+<div class="row g-4">
+    @* ---------- The builder ---------- *@
+    <div class="col-lg-7">
+        <div id="builder"></div>
+        <button type="button" class="btn btn-light add-btn w-100 mt-2" id="add-section">+ Add a section</button>
+    </div>
+
+    @* ---------- Live preview + versions ---------- *@
+    <div class="col-lg-5">
+        <div class="sticky">
+            <div class="panel">
+                <div class="panel-head">Preview <span class="muted small fw-normal">what requesters will see</span></div>
+                <div class="panel-body preview" id="preview"></div>
+            </div>
+            <div class="panel mt-4">
+                <div class="panel-head">Versions</div>
+                <table class="log">
+                    <tbody>
+                        @foreach (var v in Model.Versions)
+                        {
+                            <tr>
+                                <td style="width:70px"><strong>v@(v.Version)</strong>@if (v.Version == Model.Live.Version) { <div><span class="status status-ok">Live</span></div> }</td>
+                                <td>@v.Note<div class="muted small">@v.PublishedBy · @v.PublishedAt?.ToString("d MMM yyyy, HH:mm") · @v.AllFields.Count() fields</div></td>
+                                <td class="text-end">
+                                    @if (v.Version != Model.Live.Version)
+                                    {
+                                        <form method="post" asp-page-handler="Restore" data-confirm="Load version @v.Version into the draft?" data-confirm-body="It replaces the current draft. Nothing goes live until you publish." data-confirm-ok="Yes, load it">
+                                            <input type="hidden" name="version" value="@v.Version" />
+                                            <button class="btn btn-sm btn-outline-secondary">Load</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(() => {
+    const TYPES = @Html.Raw(typesJson);
+    const ADDABLE = ['Text', 'MultiLine', 'Number', 'Date', 'Radio', 'Checkboxes', 'Dropdown'];
+    const BUILTIN_DEFAULTS = { RequesterName: 'Full name', Supplier: 'Supplier name', DateNeeded: 'Date needed' };
+    let form = @Html.Raw(json);
+    const removedBuiltIns = {};        // built-in fields removed in this session, so they can be put back
+    let open = null;                   // key of the field being edited
+    let dirty = false;
+
+    // ---------- small helpers ----------
+    function h(tag, attrs = {}, ...kids) {
+        const el = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+            if (k === 'class') el.className = v;
+            else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+            else if (v === true) el.setAttribute(k, '');
+            else if (v !== false && v != null) el.setAttribute(k, v);
+        }
+        for (const kid of kids.flat()) if (kid != null) el.append(kid);
+        return el;
+    }
+    const newKey = p => p + Math.random().toString(36).slice(2, 8);
+    const allFields = () => form.sections.flatMap(s => s.fields);
+    function markDirty() { dirty = true; document.getElementById('unsaved').hidden = false; document.getElementById('draft-state').hidden = true; }
+    function changed() { markDirty(); render(); }
+    function move(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
+
+    // ---------- the builder ----------
+    function render() {
+        const root = document.getElementById('builder');
+        root.replaceChildren(...form.sections.map((sec, si) => sectionCard(sec, si)));
+        renderPreview();
+        renderBuiltInsToRestore();
+    }
+
+    function sectionCard(sec, si) {
+        const hasLocked = sec.fields.some(f => TYPES[f.type].locked);
+        return h('div', { class: 'panel b-section' },
+            h('div', { class: 'b-section-head' },
+                h('span', { class: 'num' }, String(si + 1)),
+                h('input', { class: 'form-control b-title', value: sec.title, 'aria-label': 'Section title', maxlength: 80,
+                    oninput: e => { sec.title = e.target.value; markDirty(); renderPreview(); } }),
+                h('button', { type: 'button', class: 'icon-btn', title: 'Move section up', disabled: si === 0, onclick: () => { move(form.sections, si, -1); changed(); } }, '↑'),
+                h('button', { type: 'button', class: 'icon-btn', title: 'Move section down', disabled: si === form.sections.length - 1, onclick: () => { move(form.sections, si, 1); changed(); } }, '↓'),
+                h('button', { type: 'button', class: 'icon-btn danger', title: hasLocked ? 'This section holds fields that can’t be removed. Move them out first.' : 'Remove section',
+                    disabled: hasLocked, onclick: () => {
+                        if (!confirm(`Remove the section “${sec.title}” and its ${sec.fields.length} field(s)? (It only takes effect when you publish.)`)) return;
+                        sec.fields.forEach(f => { if (TYPES[f.type].builtIn) removedBuiltIns[f.type] = f; });
+                        form.sections.splice(si, 1); changed();
+                    } }, '✕')),
+            h('input', { class: 'form-control form-control-sm b-desc', value: sec.description || '', placeholder: 'Short description (optional)', maxlength: 160,
+                oninput: e => { sec.description = e.target.value; markDirty(); renderPreview(); } }),
+            h('div', { class: 'b-fields' }, sec.fields.map((f, fi) => fieldRow(sec, si, f, fi))),
+            addFieldMenu(sec));
+    }
+
+    function fieldRow(sec, si, f, fi) {
+        const t = TYPES[f.type];
+        const isOpen = open === f.key;
+        const row = h('div', { class: 'b-field' + (isOpen ? ' open' : '') },
+            h('div', { class: 'b-field-head' },
+                h('button', { type: 'button', class: 'b-field-name', onclick: () => { open = isOpen ? null : f.key; render(); } },
+                    h('strong', {}, f.label || '(no name)'),
+                    h('span', { class: 'b-type' }, t.text),
+                    t.locked ? h('span', { class: 'status status-grey', title: t.why }, '🔒 Can’t be removed') : null,
+                    !f.required ? h('span', { class: 'status status-grey' }, 'Optional') : null),
+                h('button', { type: 'button', class: 'icon-btn', title: 'Move up', onclick: () => moveField(si, fi, -1) }, '↑'),
+                h('button', { type: 'button', class: 'icon-btn', title: 'Move down', onclick: () => moveField(si, fi, 1) }, '↓'),
+                h('button', { type: 'button', class: 'icon-btn danger', title: t.locked ? t.why : 'Remove field', disabled: t.locked, onclick: () => {
+                    if (!confirm(`Remove “${f.label}”? (It only takes effect when you publish.)`)) return;
+                    if (t.builtIn) removedBuiltIns[f.type] = f;
+                    sec.fields.splice(fi, 1); changed();
+                } }, '✕')));
+        if (isOpen) row.append(fieldEditor(f, t));
+        return row;
+    }
+
+    // Move up/down; at the edge of a section, the field moves into the next/previous section.
+    function moveField(si, fi, d) {
+        const s = form.sections[si], j = fi + d;
+        if (j >= 0 && j < s.fields.length) move(s.fields, fi, d);
+        else if (form.sections[si + d]) {
+            const [f] = s.fields.splice(fi, 1);
+            if (d < 0) form.sections[si - 1].fields.push(f); else form.sections[si + 1].fields.unshift(f);
+        }
+        changed();
+    }
+
+    function fieldEditor(f, t) {
+        const upd = (k, v) => { f[k] = v; markDirty(); renderPreview(); };
+        return h('div', { class: 'b-editor' },
+            h('label', { class: 'form-label' }, 'Name shown on the form'),
+            h('input', { class: 'form-control', value: f.label, maxlength: 80, oninput: e => { upd('label', e.target.value); e.target.closest('.b-field').querySelector('.b-field-name strong').textContent = e.target.value || '(no name)'; } }),
+            t.locked ? h('div', { class: 'hint' }, '🔒 ' + t.why + ' You can rename and move it, but not remove it.') : null,
+            h('div', { class: 'form-check mt-2' },
+                h('input', { class: 'form-check-input', type: 'checkbox', id: 'req-' + f.key, checked: f.required, disabled: t.locked || ['Department', 'DateNeeded', 'Currency', 'LineItems'].includes(f.type),
+                    onchange: e => { f.required = e.target.checked; changed(); } }),
+                h('label', { class: 'form-check-label', for: 'req-' + f.key }, 'Required')),
+            t.options ? h('div', {},
+                h('label', { class: 'form-label mt-2' }, f.type === 'Currency' ? 'Currency codes (one per line, e.g. ZAR)' : 'Options (one per line, at least 2)'),
+                h('textarea', { class: 'form-control', rows: 4, oninput: e => upd('options', e.target.value.split('\n')) }, (f.options || []).join('\n'))) : null,
+            ['Text', 'MultiLine', 'Number', 'RequesterName', 'RequesterEmail', 'Supplier'].includes(f.type) ? h('div', {},
+                h('label', { class: 'form-label mt-2' }, 'Example text inside the box (optional)'),
+                h('input', { class: 'form-control', value: f.placeholder || '', maxlength: 80, oninput: e => upd('placeholder', e.target.value) })) : null,
+            h('label', { class: 'form-label mt-2' }, 'Help text under the field (optional)'),
+            h('input', { class: 'form-control', value: f.help || '', maxlength: 200, oninput: e => upd('help', e.target.value) }));
+    }
+
+    function addFieldMenu(sec) {
+        const wrap = h('div', { class: 'b-add' });
+        wrap.append(h('span', { class: 'muted small me-1' }, 'Add a field:'));
+        ADDABLE.forEach(type => wrap.append(h('button', { type: 'button', class: 'btn btn-sm btn-light', onclick: () => {
+            const f = { key: newKey('f_'), label: 'New ' + TYPES[type].text.split(' (')[0].toLowerCase(), type, required: true, options: TYPES[type].options ? ['Option 1', 'Option 2'] : [] };
+            sec.fields.push(f); open = f.key; changed();
+        } }, '+ ' + TYPES[type].text.split(' (')[0])));
+        return wrap;
+    }
+
+    // Built-in fields that were removed (name, supplier, date needed) can be put back.
+    function renderBuiltInsToRestore() {
+        let box = document.getElementById('restore-builtins');
+        if (!box) { box = h('div', { id: 'restore-builtins', class: 'mt-2' }); document.getElementById('add-section').after(box); }
+        const missing = Object.keys(BUILTIN_DEFAULTS).filter(t => !allFields().some(f => f.type === t));
+        box.replaceChildren(...(missing.length ? [h('span', { class: 'muted small me-1' }, 'Put back a built-in field:'),
+            ...missing.map(t => h('button', { type: 'button', class: 'btn btn-sm btn-light me-1', onclick: () => {
+                const f = removedBuiltIns[t] || { key: { RequesterName: 'RequesterName', Supplier: 'Supplier', DateNeeded: 'Date' }[t], label: BUILTIN_DEFAULTS[t], type: t, required: true, options: [] };
+                (form.sections[0] || form.sections[form.sections.push({ key: newKey('s_'), title: 'New section', fields: [] }) - 1]).fields.push(f);
+                changed();
+            } }, '+ ' + BUILTIN_DEFAULTS[t]))] : []));
+    }
+
+    document.getElementById('add-section').addEventListener('click', () => {
+        form.sections.push({ key: newKey('s_'), title: 'New section', description: '', fields: [] });
+        changed();
+    });
+
+    // ---------- preview: a simplified, non-working copy of the requester's form ----------
+    function renderPreview() {
+        const p = document.getElementById('preview');
+        p.replaceChildren(...form.sections.map((s, i) => h('div', { class: 'pv-section' },
+            h('div', { class: 'pv-title' }, `${i + 1}. ${s.title || '(no title)'}`),
+            s.description ? h('div', { class: 'muted small mb-2' }, s.description) : null,
+            ...s.fields.map(f => h('div', { class: 'pv-field' },
+                h('div', { class: 'pv-label' }, (f.label || '(no name)') + (f.required ? '' : ' (optional)')),
+                previewInput(f),
+                f.help ? h('div', { class: 'hint' }, f.help) : null)))));
+    }
+
+    function previewInput(f) {
+        const opts = (f.options || []).filter(o => o.trim());
+        switch (f.type) {
+            case 'MultiLine': return h('div', { class: 'pv-box tall' }, f.placeholder || '');
+            case 'Radio': return h('div', {}, opts.map(o => h('div', { class: 'pv-opt' }, '○ ' + o)));
+            case 'Checkboxes': return h('div', {}, opts.map(o => h('div', { class: 'pv-opt' }, '☐ ' + o)));
+            case 'Dropdown': return h('div', { class: 'pv-box' }, 'Choose… ▾');
+            case 'Department': return h('div', { class: 'pv-seg' }, 'Operations · Finance · IT');
+            case 'Currency': return h('div', { class: 'pv-box' }, ((f.options || [])[0] || 'ZAR') + ' ▾');
+            case 'LineItems': return h('div', { class: 'pv-box tall' }, 'Item · Qty · Unit price   + Item');
+            case 'Date': case 'DateNeeded': return h('div', { class: 'pv-box short' }, 'yyyy-mm-dd');
+            case 'RequesterSignature': return h('div', { class: 'pv-box tall' }, '✍ Signature pad');
+            default: return h('div', { class: 'pv-box' }, f.placeholder || '');
+        }
+    }
+
+    // ---------- saving ----------
+    const builderForm = document.getElementById('builder-form');
+    builderForm.addEventListener('beforeconfirm', e => {
+        document.getElementById('schema-input').value = JSON.stringify(form);
+        if (e.detail.submitter?.id === 'publish-btn' && document.getElementById('publish-note').value.trim().length < 3) {
+            e.preventDefault();
+            document.getElementById('publish-note').focus();
+            document.getElementById('publish-note').placeholder = 'Write what changed first';
+            document.getElementById('publish-note').classList.add('is-invalid');
+        }
+    });
+    window.addEventListener('beforeunload', e => { if (dirty && builderForm.dataset.confirmed !== '1') { e.preventDefault(); e.returnValue = ''; } });
+
+    render();
+})();
+</script>
+}

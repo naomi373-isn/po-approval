@@ -1,0 +1,82 @@
+@page "{id:int?}"
+@model PoApproval.Pages.OrdersModel
+@{
+    ViewData["Title"] = Model.Order?.Number ?? "Purchase orders";
+    ViewData["Wide"] = true;
+}
+<div class="split">
+    <aside class="list-pane" aria-label="Purchase orders">
+        <div class="lp-head">
+            <h1>Orders</h1>
+            <a class="btn btn-primary btn-sm" asp-page="/Requests/Edit">+ New</a>
+        </div>
+        @* Filters, one under the other: show (grouped by category), department, search. *@
+        <form method="get" class="lp-filters" action="/Orders">
+            <select class="form-select" name="f" aria-label="Show" onchange="this.form.submit()">
+                @foreach (var group in OrdersModel.Filters.GroupBy(x => x.Group))
+                {
+                    if (group.Key == "")
+                    {
+                        foreach (var x in group) { <option value="@x.Key" selected="@(Model.Filter == x.Key)">@x.Label (@Model.Counts[x.Key])</option> }
+                    }
+                    else
+                    {
+                        <optgroup label="@group.Key">
+                            @foreach (var x in group) { <option value="@x.Key" selected="@(Model.Filter == x.Key)">@x.Label (@Model.Counts[x.Key])</option> }
+                        </optgroup>
+                    }
+                }
+            </select>
+            <select class="form-select" name="dept" aria-label="Department" onchange="this.form.submit()">
+                <option value="">All departments</option>
+                @foreach (var d in Departments.All) { <option selected="@(Model.Dept == d)">@d</option> }
+            </select>
+            <input class="form-control" type="search" name="q" value="@Model.Query" placeholder="Search supplier or PO" aria-label="Search" />
+        </form>
+        <div class="o-list">
+            @if (Model.Rows.Count == 0) { <div class="empty">Nothing here</div> }
+            @foreach (var r in Model.Rows)
+            {
+                <a class="o-row @(Model.Order?.Id == r.Id ? "selected" : "") @(r.NeedsMe ? "needs" : "")" href="@Model.ListUrl(null, r.Id)">
+                    <span class="o-sup">@r.Supplier</span>
+                    <span class="o-amt">@r.TotalText</span>
+                    <span class="o-meta">@r.Number</span>
+                    <span class="o-st tone-@r.StatusTone">@r.Status</span>
+                </a>
+            }
+        </div>
+    </aside>
+
+    <section class="detail-pane" aria-label="Selected purchase order">
+        @if (Model.NotAllowed)
+        {
+            <div class="d-empty"><h2>Not available</h2><p class="muted">It appears here when it reaches you.</p></div>
+        }
+        else if (Model.Order == null)
+        {
+            <div class="d-empty"><h2>Select an order</h2></div>
+        }
+        else
+        {
+            <partial name="_OrderDetail" model="Model" />
+        }
+    </section>
+</div>
+
+@section Scripts {
+<script src="~/js/sigpad.js" asp-append-version="true"></script>
+<script>
+    document.querySelector('.o-row.selected')?.scrollIntoView({ block: 'nearest' });
+    const tabs = document.querySelectorAll('.tab');
+    function showTab(name) {
+        tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+        document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== name);
+    }
+    tabs.forEach(t => t.addEventListener('click', () => { showTab(t.dataset.tab); history.replaceState(null, '', '#' + t.dataset.tab); }));
+    if (location.hash === '#history') showTab('history');
+</script>
+@if (Model.CanReview)
+{
+    <partial name="_ReviewScript" />
+}
+}

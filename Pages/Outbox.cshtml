@@ -1,0 +1,30 @@
+@page
+@inject PoApproval.Data.DataStore Store
+@inject CurrentUser Current
+@{
+    ViewData["Title"] = "My emails";
+    var me = Current.User;
+    // Each person only sees the emails that were sent to them.
+    var mails = me == null
+        ? new List<Notification>()
+        : Store.Read(d => d.Notifications.Where(n => n.ToUserId == me.Id).OrderByDescending(n => n.Id).ToList());
+}
+<div class="page-head">
+    <h1>My emails</h1>
+    <p>In this demo, emails aren’t really sent. The ones that would have gone to you are shown here.</p>
+</div>
+
+@if (mails.Count == 0)
+{
+    <div class="panel"><div class="empty">No emails for you yet.</div></div>
+}
+@foreach (var m in mails)
+{
+    <div class="panel mb-3">
+        <div class="panel-head">
+            <span>@m.Subject</span>
+            <span class="muted small fw-normal">@m.At.ToString("d MMM, HH:mm")</span>
+        </div>
+        <div class="panel-body"><pre class="email-body">@m.Body</pre></div>
+    </div>
+}

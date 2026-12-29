@@ -1,0 +1,51 @@
+@page
+@inject PoApproval.Data.DataStore Store
+@{
+    ViewData["Title"] = "Admin";
+    var s = Store.Read(d => new
+    {
+        Users = d.Users.Count(u => u.IsActive),
+        Suspended = d.Users.Count(u => u.Status == AccountStatus.Suspended),
+        Removed = d.Users.Count(u => u.Status == AccountStatus.Removed),
+        BackDue = d.Users.Where(u => u.Status == AccountStatus.Suspended && u.SuspendedUntil <= DateTime.Today).Select(u => u.Name).ToList(),
+        Admins = d.Users.Where(u => u.HasAdminRights).Select(u => u.Name).ToList(),
+        FormVersion = d.LiveForm.Version,
+        HasDraft = d.FormDraft != null,
+        Locked = d.Users.Count(u => u.LockedUntil > DateTime.Now),
+        Open = d.Orders.Count(o => !o.IsFinished),
+        Approved = d.Orders.Count(o => o.Stage == Stage.Approved),
+        Unassigned = d.Orders.Where(o => o.IsWithReviewer && o.AssigneeId == null).Select(o => o.Number).ToList(),
+        Recent = d.Audit.OrderByDescending(a => a.Id).Take(8).ToList(),
+        Vacant = new[] { "Operations", "IT" }   // Finance's manager is the finance manager
+            .Where(dep => !d.Users.Any(u => u.IsActive && u.Role == Role.DepartmentManager && u.Department == dep)).Select(dep => $"{dep} department manager")
+            .Concat(d.Users.Any(u => u.IsActive && u.Role == Role.FinanceManager) ? Array.Empty<string>() : new[] { "Finance manager" })
+            .Concat(d.Users.Any(u => u.IsActive && u.Role == Role.Director) ? Array.Empty<string>() : new[] { "Director" }).ToList()
+    });
+}
+<div class="page-head">
+    <h1>Admin</h1>
+    <p>Oversee everything: accounts, every purchase order and the audit log.</p>
+</div>
+<partial name="_AdminNav" />
+
+@if (s.Vacant.Count > 0 || s.Unassigned.Count > 0 || s.BackDue.Count > 0)
+{
+    <div class="banner banner-error">
+        <div class="banner-title">Needs attention</div>
+        @if (s.Vacant.Count > 0) { <div>Nobody holds these roles: @string.Join(", ", s.Vacant). Tasks for them can’t move.</div> }
+        @if (s.Unassigned.Count > 0) { <div>Waiting with no owner: @string.Join(", ", s.Unassigned).</div> }
+        @if (s.BackDue.Count > 0) { <div>Return date has passed, still suspended: @string.Join(", ", s.BackDue). Reactivate them under Users if they are back.</div> }
+    </div>
+}
+
+<div class="stat-grid">
+    <a class="panel stat" href="/Admin/Users"><span class="stat-num">@s.Users</span><span>Active accounts</span><small>@s.Suspended suspended · @s.Removed removed · @s.Locked locked</small></a>
+    <a class="panel stat" href="/Admin/Users"><span class="stat-num">@s.Admins.Count</span><span>Admins</span><small>@string.Join(", ", s.Admins)</small></a>
+    <a class="panel stat" href="/Admin/Orders"><span class="stat-num">@s.Open</span><span>Open orders</span><small>@s.Approved approved</small></a>
+    <a class="panel stat" href="/Admin/Form"><span class="stat-num">v@(s.FormVersion)</span><span>Live form version</span><small>@(s.HasDraft ? "Unpublished draft waiting" : "No draft")</small></a>
+</div>
+
+<div class="panel mt-4">
+    <div class="panel-head">Latest activity <a class="small" href="/Admin/Audit">Full audit log</a></div>
+    <partial name="_AuditTable" model="s.Recent" />
+</div>

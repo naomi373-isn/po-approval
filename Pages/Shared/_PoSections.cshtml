@@ -1,0 +1,85 @@
+@model PoApproval.Models.PurchaseOrder
+@inject PoApproval.Data.DataStore Store
+@*
+    The purchase order, read-only and compact, laid out like the form version it was filled in on.
+    When ViewData["Annotate"] is true, every field is a part a reviewer can click to mark as wrong.
+    Errors already found are shown under each field, in that field's colour, with their status.
+*@
+@{
+    var annotate = ViewData["Annotate"] as bool? ?? false;
+    var form = Store.Read(d => d.FormFor(Model).Copy());
+    var currencyName = CurrencyNames.Name(Model.Currency);
+    string Show(string? v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
+    bool Wide(FieldDef f) => f.Type is FieldType.LineItems or FieldType.MultiLine or FieldType.Checkboxes;
+    // Short fields first, then the wide ones (line items, long text), keeping the form's order within each.
+    var fields = form.AllFields.Where(f => f.Type != FieldType.RequesterSignature).OrderBy(f => Wide(f) ? 1 : 0).ToList();
+}
+<div class="@(annotate ? "annotate" : "")" id="po-sections">
+    @* One compact grid for every field (section titles are left out to save space).
+       The requester's signature is shown in the sign-off strip below, not repeated here. *@
+    <div class="kv">
+                @foreach (var f in fields)
+                {
+                    var open = Model.IssuesFor(f.Key, openOnly: true);
+                    var answer = Model.Answers.GetValueOrDefault(f.Key) ?? new List<string>();
+                    <div class="sec @(Wide(f) ? "wide" : "") @(open.Count > 0 ? "has-notes" : "")" data-code="@f.Key" data-label="@f.Label" style="--mk:@form.ColorFor(f.Key)"
+                         tabindex="@(annotate ? "0" : null)" role="@(annotate ? "button" : null)" aria-label="@(annotate ? $"Flag {f.Label}" : null)">
+                        <span class="marker"></span>
+                        <div class="sec-head">
+                            <span class="sec-label">@f.Label</span>
+                            
+                        </div>
+                        <div class="sec-value">
+                            @switch (f.Type)
+                            {
+                                case FieldType.RequesterName: <span>@Show(Model.RequesterName)</span> break;
+                                case FieldType.RequesterEmail: <span>@Show(Model.RequesterEmail)</span> break;
+                                case FieldType.Supplier: <span>@Show(Model.SupplierName)</span> break;
+                                case FieldType.Department: <span>@Model.Department</span> break;
+                                case FieldType.DateNeeded: <span>@(Model.NeededBy == default ? "—" : Model.NeededBy.ToString("d MMM yyyy"))</span> break;
+                                case FieldType.Currency: <span>@Model.Currency</span> <span class="muted">– @currencyName</span> break;
+                                case FieldType.RequesterSignature:
+                                    if (Model.RequesterSignature != null)
+                                    {
+                                        <img class="sig-img" src="@Model.RequesterSignature" alt="Signature of @Model.RequesterName" />
+                                    }
+                                    else { <span>—</span> }
+                                    break;
+                                case FieldType.LineItems:
+                                    <table class="lines">
+                                        <thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Excl. VAT</th><th class="r">Incl. VAT</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var l in Model.Lines)
+                                            {
+                                                <tr><td>@l.Description</td><td class="r">@l.Quantity</td><td class="r">@l.UnitAmount.ToString("N2")</td><td class="r">@l.LineTotal.ToString("N2")</td><td class="r">@Math.Round(l.LineTotal * (1 + Model.VatRate), 2, MidpointRounding.AwayFromZero).ToString("N2")</td></tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                    <dl class="sum">
+                                        <dt>Excl. VAT</dt><dd>@Model.Currency @Model.Subtotal.ToString("N2")</dd>
+                                        <dt>Incl. VAT</dt><dd>@Model.TotalText</dd>
+                                    </dl>
+                                    break;
+                                case FieldType.Checkboxes:
+                                    if (answer.Count == 0) { <span>—</span> }
+                                    else { <ul class="answer-list">@foreach (var a in answer) { <li>@a</li> }</ul> }
+                                    break;
+                                case FieldType.MultiLine:
+                                    <span class="multiline">@Show(answer.FirstOrDefault())</span>
+                                    break;
+                                case FieldType.Date:
+                                    <span>@(DateTime.TryParse(answer.FirstOrDefault(), out var dt) ? dt.ToString("d MMM yyyy") : "—")</span>
+                                    break;
+                                default:
+                                    <span>@Show(answer.FirstOrDefault())</span>
+                                    break;
+                            }
+                        </div>
+                        @foreach (var i in open)
+                        {
+                            <div class="sec-flag" title="@i.RaisedByName: @i.Comment"><span class="dot"></span>@i.Comment <span class="muted">· @i.RaisedByName</span></div>
+                        }
+                    </div>
+                }
+    </div>
+</div>

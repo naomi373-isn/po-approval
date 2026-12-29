@@ -1,0 +1,145 @@
+﻿<!DOCTYPE html>
+@inject CurrentUser Current
+@inject PoApproval.Data.DataStore Store
+@{
+    var path = Context.Request.Path.Value ?? "";
+    string Active(string p) => path.StartsWith(p, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    var me = Current.User;
+    var myTasks = me == null ? 0 : Store.Read(d => d.Orders.Count(o => o.AssigneeId == me.Id));
+    var wide = ViewData["Wide"] as bool? == true;
+}
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] · Purchase Orders</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <script>try { if (localStorage.getItem('nav-collapsed') === '1') document.body.classList.add('nav-collapsed'); } catch (e) { }</script>
+    @if (me != null)
+    {
+        @* ---------- Side menu (collapsible) ---------- *@
+        <aside class="sidenav" aria-label="Main menu">
+            <div class="sn-top">
+                <a class="sn-brand" href="/Orders" title="Purchase Orders"><span class="brand-mark">PO</span><span class="sn-text">Approvals</span></a>
+                <button type="button" class="sn-toggle" id="nav-toggle" title="Collapse or expand the menu" aria-label="Collapse or expand the menu">‹</button>
+            </div>
+            <nav class="sn-links">
+                <a class="@Active("/Orders")" href="/Orders" title="Purchase orders"><span class="ic">▤</span><span class="sn-text">Orders</span>@if (myTasks > 0) { <span class="sn-badge">@myTasks</span> }</a>
+                <a class="@(path.Equals("/Requests/Edit", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="/Requests/Edit" title="New request"><span class="ic">＋</span><span class="sn-text">New order</span></a>
+                <a class="@Active("/Outbox")" href="/Outbox" title="My emails"><span class="ic">✉</span><span class="sn-text">Emails</span></a>
+                @if (Permissions.CanAdminister(me))
+                {
+                    <a class="@Active("/Admin")" href="/Admin" title="Admin"><span class="ic">◆</span><span class="sn-text">Admin</span></a>
+                }
+            </nav>
+            <div class="sn-user">
+                <a class="sn-me" href="/Account" title="@me.Name · @me.RoleText">
+                    <span class="avatar">@Initials(me.Name)</span>
+                    <span class="sn-text"><span class="sn-name">@me.Name</span><small>@me.RoleText@(me.HasAdminRights ? " · Admin" : "")</small></span>
+                </a>
+                <a class="sn-small" href="/Account/ChangePassword" title="Change password"><span class="ic">⚿</span><span class="sn-text">Password</span></a>
+                <form method="post" action="/Logout">
+                    @Html.AntiForgeryToken()
+                    <button class="sn-small sn-out" type="submit" title="Sign out"><span class="ic">⏻</span><span class="sn-text">Sign out</span></button>
+                </form>
+            </div>
+        </aside>
+    }
+
+    <div class="app-main @(me == null ? "no-nav" : "")">
+        <div class="@(wide ? "container-fluid wide" : "container")">
+            @if (TempData["Message"] is string msg)
+            {
+                <div class="flash">@msg</div>
+            }
+            <main role="main" class="@(wide ? "pb-0" : "pb-4")">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    @* ---------- "Are you sure?" box, used by every form that has data-confirm ---------- *@
+    <div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="confirm-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content confirm-box">
+                <div class="modal-body">
+                    <div class="confirm-icon" id="confirm-icon">!</div>
+                    <h2 class="confirm-title" id="confirm-title">Are you sure?</h2>
+                    <p class="confirm-body" id="confirm-body"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="confirm-ok">Yes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Collapse or expand the side menu; remembered in this browser.
+        document.getElementById('nav-toggle')?.addEventListener('click', () => {
+            const collapsed = document.body.classList.toggle('nav-collapsed');
+            try { localStorage.setItem('nav-collapsed', collapsed ? '1' : '0'); } catch (e) { }
+        });
+    </script>
+    <script>
+    // Every form with data-confirm asks "Are you sure?" before it is sent.
+    // A page can check its own rules first by listening for "beforeconfirm" (call preventDefault to stop),
+    // and can set e.detail.confirm = { title, body, ok, tone } to change the question.
+    (() => {
+        const el = document.getElementById('confirm-modal');
+        const modal = new bootstrap.Modal(el);
+        let answer = null;
+        el.addEventListener('hidden.bs.modal', () => { if (answer) { const a = answer; answer = null; a(false); } });
+        document.getElementById('confirm-ok').addEventListener('click', () => { const a = answer; answer = null; modal.hide(); a && a(true); });
+
+        function ask({ title, body, ok, tone }) {
+            document.getElementById('confirm-title').textContent = title || 'Are you sure?';
+            document.getElementById('confirm-body').textContent = body || 'This can’t be undone.';
+            const okBtn = document.getElementById('confirm-ok');
+            okBtn.textContent = ok || 'Yes, continue';
+            okBtn.className = 'btn btn-' + (tone || 'primary');
+            document.getElementById('confirm-icon').className = 'confirm-icon tone-' + (tone || 'primary');
+            return new Promise(resolve => { answer = resolve; modal.show(); });
+        }
+
+        document.addEventListener('submit', e => {
+            const form = e.target;
+            if (!form.matches('form[data-confirm]') || form.dataset.confirmed === '1') return;
+            e.preventDefault();
+            if (!form.checkValidity()) { form.reportValidity(); return; }
+            const btn = e.submitter;
+            const ev = new CustomEvent('beforeconfirm', { cancelable: true, detail: { submitter: btn, confirm: null } });
+            if (!form.dispatchEvent(ev)) return;
+            const c = ev.detail.confirm || {
+                title: btn?.dataset.confirmTitle || form.dataset.confirm,
+                body: btn?.dataset.confirmBody || form.dataset.confirmBody,
+                ok: btn?.dataset.confirmOk || form.dataset.confirmOk,
+                tone: btn?.dataset.confirmTone || form.dataset.confirmTone
+            };
+            ask(c).then(yes => {
+                if (!yes) return;
+                if (btn && btn.hasAttribute('formaction')) form.action = btn.formAction;   // the button decides where it goes
+                if (btn && btn.name) {   // keep the value of the button that was pressed
+                    const h = document.createElement('input');
+                    h.type = 'hidden'; h.name = btn.name; h.value = btn.value;
+                    form.appendChild(h);
+                }
+                form.dataset.confirmed = '1';
+                form.querySelectorAll('button').forEach(b => b.disabled = true);   // no double clicks
+                form.submit();
+            });
+        });
+    })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
+@functions {
+    static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpper(w[0])));
+}

@@ -1,0 +1,71 @@
+@model PoApproval.Models.PurchaseOrder
+@inject PoApproval.Data.DataStore Store
+@*
+    The full trail, newest first, grouped by version: every decision, every mark, every correction (before → after)
+    and every check of a correction. Nothing here is ever changed or removed.
+*@
+@{ var form = Store.Read(d => d.FormFor(Model).Copy()); }
+<table class="log">
+    <thead>
+        <tr><th style="width:90px">When</th><th style="width:150px">Who</th><th>What</th></tr>
+    </thead>
+    <tbody>
+        @foreach (var rev in Model.History.GroupBy(h => h.Revision).OrderByDescending(g => g.Key))
+        {
+            <tr class="version-row"><td colspan="3">v@(rev.Key)</td></tr>
+            @foreach (var h in rev.Reverse())
+            {
+                var tone = h.Outcome is Outcome.Rejected or Outcome.Withdrawn ? "bad" : h.Outcome == Outcome.Approved ? "good" : "";
+                <tr>
+                    <td class="when">@h.At.ToString("d MMM")<small>@h.At.ToString("HH:mm")</small></td>
+                    <td><strong>@h.UserName</strong><div class="muted small">@(h.RoleText ?? h.StepName)</div></td>
+                    <td>
+                        <span class="act @tone">@Label(h.Outcome)</span> <span class="muted small">@h.StepName</span>
+                        @if (h.Comment != null) { <div class="detail">“@h.Comment”</div> }
+                        @if (h.RestartedApprovals)
+                        {
+                            <div class="detail muted">Amounts changed · approvals restarted</div>
+                        }
+                        @if (h.Changes.Count > 0)
+                        {
+                            <table class="changes">
+                                @foreach (var c in h.Changes)
+                                {
+                                    <tr><th>@c.Label</th><td class="before">@c.Before</td><td class="arrow">→</td><td class="after">@c.After</td></tr>
+                                }
+                            </table>
+                        }
+                        @foreach (var c in h.Checks)
+                        {
+                            var checkTone = c.Result is "Resolved" or "Fixed" ? "ok" : c.Result == "Not an error" ? "grey" : "bad";
+                            <div class="note note-closed" style="--mk:@form.ColorFor(c.Section)">
+                                <span class="note-tag">@c.Label</span>
+                                <div class="flex-grow-1">@c.Comment</div>
+                                <span class="status status-@checkTone">@c.Result</span>
+                            </div>
+                        }
+                        @foreach (var a in h.Annotations)
+                        {
+                            <div class="note" style="--mk:@form.ColorFor(a.Section)">
+                                <span class="note-tag">@a.Label</span>
+                                <div class="flex-grow-1 note-text">@a.Note</div>
+                            </div>
+                        }
+                        @if (h.Signature != null) { <img class="sig-img sm" src="@h.Signature" alt="Signature of @h.UserName" /> }
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+@functions {
+    static string Label(Outcome o) => o switch
+    {
+        Outcome.Submitted => "Submitted",
+        Outcome.Resubmitted => "Resubmitted",
+        Outcome.Approved => "Approved",
+        Outcome.Rejected => "Rejected",
+        Outcome.Withdrawn => "Withdrawn",
+        _ => o.ToString()
+    };
+}

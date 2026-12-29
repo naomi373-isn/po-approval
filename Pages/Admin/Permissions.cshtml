@@ -1,0 +1,43 @@
+@page
+@{
+    ViewData["Title"] = "Roles & permissions";
+    var rows = new (string What, string Req, string Dep, string Fin, string Dir, string Adm)[]
+    {
+        ("Sign in, raise purchase orders, see own requests", "✓", "✓", "✓", "✓", "✓"),
+        ("Edit a purchase order (only own, only when sent back)", "✓", "✓", "✓", "✓", "✓"),
+        ("See other people’s purchase orders", "–", "Own department, once it reaches them", "Once it reaches them", "Once it reaches them", "All (read only)"),
+        ("Approve or reject orders up to 5,000", "–", "✓ own department", "✓ Finance department", "–", "–"),
+        ("Approve or reject orders over 5,000", "–", "–", "✓", "–", "–"),
+        ("Approve or reject orders over 50,000, after finance", "–", "–", "–", "✓", "–"),
+        ("Fix & resubmit or withdraw a rejected order", "✓ own", "–", "–", "–", "–"),
+        ("Admin section: users, all orders, audit log", "–", "–", "–", "✓ (always admin)", "✓"),
+        ("Add people, change roles, reset passwords, suspend or remove", "–", "–", "–", "✓ (always admin)", "✓"),
+        ("Form builder: change the form, including the currencies", "–", "–", "–", "✓ (always admin)", "✓"),
+        ("Make someone an admin, or remove admin rights", "–", "–", "–", "✓ (always admin)", "✓"),
+    };
+}
+<div class="page-head">
+    <h1>Roles &amp; permissions</h1>
+    <p>Who can do what. Approving is tied to the role; “admin” is an extra right that can be given to anyone by another admin. The Director starts as the first admin.</p>
+</div>
+<partial name="_AdminNav" />
+<div class="panel">
+    <table class="log matrix">
+        <thead><tr><th>What</th><th>Requester</th><th>Department manager</th><th>Finance manager</th><th>Director</th><th>Admin</th></tr></thead>
+        <tbody>
+            @foreach (var r in rows)
+            {
+                <tr><td><strong>@r.What</strong></td><td>@r.Req</td><td>@r.Dep</td><td>@r.Fin</td><td>@r.Dir</td><td>@r.Adm</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+<div class="panel mt-4"><div class="panel-body">
+    <div class="block-title">Rules that always apply</div>
+    <ul class="can-list mb-0">
+        <li>Each approving role has exactly one active holder (one manager per department, one finance manager, one director). When it changes hands, open tasks move to the new holder.</li>
+        <li>Nobody can approve their own settings change, remove their own admin rights or deactivate themselves. There is always at least one admin.</li>
+        <li>5 wrong passwords lock an account for 15 minutes. New and reset accounts must choose their own password at first sign-in.</li>
+        <li>Any change to an account (role, admin, password, deactivation) signs that person out everywhere.</li>
+    </ul>
+</div></div>

@@ -1,0 +1,10 @@
+@page
+@{
+    ViewData["Title"] = "No access";
+    Response.StatusCode = 403;
+}
+<div class="page-head">
+    <h1>You don’t have access to this page</h1>
+    <p>Your role doesn’t allow it. If you think you need access, ask an admin.</p>
+</div>
+<a class="btn btn-primary" href="/Orders">Back to purchase orders</a>

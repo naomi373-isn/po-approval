@@ -1,0 +1,62 @@
+@page "{id:int}"
+@model PoApproval.Pages.Requests.PrintModel
+@inject WorkflowService Workflow
+@{
+    Layout = null;
+    var po = Model.Order;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>@po.Number · Purchase order</title>
+    <link rel="stylesheet" href="~/css/print.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="no-print bar"><button onclick="window.print()">Print / save as PDF</button> <a href="/Orders/@po.Id">Back</a></div>
+    <header>
+        <div class="brand"><span class="mark">PO</span> Purchase order</div>
+        <div class="right"><div class="num">@po.Number</div><div class="status">@Workflow.StepName(po)</div></div>
+    </header>
+
+    <table class="meta">
+        <tr><th>Order date</th><td>@(po.NeededBy == default ? "—" : po.NeededBy.ToString("d MMMM yyyy"))</td><th>Department</th><td>@po.Department</td></tr>
+        <tr><th>Supplier</th><td>@(string.IsNullOrWhiteSpace(po.SupplierName) ? "—" : po.SupplierName)</td><th>Currency</th><td>@po.Currency</td></tr>
+        <tr><th>Requester</th><td>@po.RequesterName</td><th>Email</th><td>@po.RequesterEmail</td></tr>
+    </table>
+
+    <table class="lines">
+        <thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Excl. VAT</th><th class="r">Incl. VAT</th></tr></thead>
+        <tbody>
+            @foreach (var l in po.Lines) { <tr><td>@l.Description</td><td class="r">@l.Quantity</td><td class="r">@l.UnitAmount.ToString("N2")</td><td class="r">@l.LineTotal.ToString("N2")</td><td class="r">@Math.Round(l.LineTotal * (1 + po.VatRate), 2, MidpointRounding.AwayFromZero).ToString("N2")</td></tr> }
+        </tbody>
+        <tfoot>
+            <tr><td colspan="4">Excl. VAT</td><td class="r">@po.Currency @po.Subtotal.ToString("N2")</td></tr>
+            <tr class="total"><td colspan="4">Incl. VAT</td><td class="r">@po.TotalText</td></tr>
+        </tfoot>
+    </table>
+
+    <h2>Sign-off</h2>
+    <table class="signs">
+        <thead><tr><th>Role</th><th>Name</th><th>Decision</th><th>Date and time</th><th>Signature</th></tr></thead>
+        <tbody>
+            <tr><td>Requester</td><td>@po.RequesterName</td><td>Submitted</td><td>@po.RequesterSignedAt?.ToString("d MMM yyyy, HH:mm")</td>
+                <td>@if (po.RequesterSignature != null) { <img src="@po.RequesterSignature" alt="Signature" /> }</td></tr>
+            @foreach (var s in po.SignOffs())
+            {
+                <tr><td>@s.RoleText</td><td>@s.UserName</td><td>@s.Outcome@(s.Comment == null ? "" : $": {s.Comment}")</td><td>@s.At.ToString("d MMM yyyy, HH:mm")</td>
+                    <td>@if (s.Signature != null) { <img src="@s.Signature" alt="Signature" /> }</td></tr>
+            }
+        </tbody>
+    </table>
+
+    <h2>History</h2>
+    <ol class="hist">
+        @foreach (var h in po.History)
+        {
+            <li>@h.At.ToString("d MMM yyyy HH:mm") · v@(h.Revision) · @h.UserName · @h.StepName · @h.Outcome@(h.Comment == null ? "" : $" · “{h.Comment}”")</li>
+        }
+    </ol>
+    <footer>Printed @DateTime.Now.ToString("d MMM yyyy, HH:mm")</footer>
+</body>
+</html>

@@ -1,0 +1,21 @@
+@page
+@inject PoApproval.Data.DataStore Store
+@{
+    ViewData["Title"] = "Audit log";
+    var all = Store.Read(d => d.Audit.OrderByDescending(a => a.Id).ToList());
+}
+<div class="page-head">
+    <h1>Audit log</h1>
+    <p>Everything important, newest first: sign-ins, failed sign-ins, lockouts, account and admin changes, settings decisions and every purchase order action. It can’t be edited.</p>
+</div>
+<partial name="_AdminNav" />
+<input class="form-control mb-3" id="filter" placeholder="Filter by name, action or details…" style="max-width:420px" />
+<div class="panel"><partial name="_AuditTable" model="all" /></div>
+@section Scripts {
+<script>
+    document.getElementById('filter').addEventListener('input', e => {
+        const q = e.target.value.toLowerCase();
+        document.querySelectorAll('.audit-table tbody tr').forEach(r => r.hidden = q && !r.textContent.toLowerCase().includes(q));
+    });
+</script>
+}

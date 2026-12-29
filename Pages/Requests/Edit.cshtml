@@ -1,0 +1,283 @@
+@page "{id:int?}"
+@model PoApproval.Pages.Requests.EditModel
+@{
+    var po = Model.Existing;
+    var form = Model.Form;
+    ViewData["Title"] = po == null ? "New order" : $"Fix {po.Number}";
+    var today = DateTime.Today.ToString("yyyy-MM-dd");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    // A field is highlighted in its own colour when a reviewer found an error in it.
+    string Flag(string key) => po != null && po.IssuesFor(key, openOnly: true).Count > 0 ? "fgroup flagged" : "fgroup";
+    string Mk(string key) => $"--mk:{form.ColorFor(key)}";
+    string Req(FieldDef f) => f.Required ? "" : " · optional";
+    // How wide each field is in the 4-column grid, so the whole form fits on one screen.
+    string Span(FieldDef f) => f.Type switch
+    {
+        FieldType.LineItems or FieldType.MultiLine => "span-4",
+        FieldType.Supplier or FieldType.RequesterSignature or FieldType.Checkboxes or FieldType.Radio => "span-2",
+        _ => ""
+    };
+}
+
+<div class="form-wrap">
+<div class="fw-head">
+    <h1>@ViewData["Title"]</h1>
+    <a class="fw-close" href="@(po == null ? "/Orders" : $"/Orders/{po.Id}")" title="Close" aria-label="Close">✕</a>
+</div>
+
+@if (po != null)
+{
+    var last = po.History.LastOrDefault(h => h.Outcome == Outcome.Rejected);
+    <div class="note-bar bad"><b>Rejected</b> · @last?.UserName@(last?.Comment != null ? $": “{last.Comment}”" : "")</div>
+}
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="banner banner-error">@foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <div>@e.ErrorMessage</div> }</div>
+}
+
+<form method="post" id="po-form" novalidate data-confirm="@(po == null ? "Submit order?" : "Resubmit?")" data-confirm-ok="@(po == null ? "Submit" : "Resubmit")">
+        <div class="form-card">
+            @foreach (var sec in form.Sections)
+            {
+                <section class="fsection">
+                    <h2 class="fs-t">@sec.Title</h2>
+                    <div class="ffields">
+                    @foreach (var f in sec.Fields)
+                    {
+                        var id = "f-" + f.Key;
+                        <div class="@Flag(f.Key) @Span(f)" style="@Mk(f.Key)">
+                            @switch (f.Type)
+                            {
+                                case FieldType.RequesterName:
+                                    <label class="form-label" for="@id">@f.Label@Req(f)</label>
+                                    <input class="form-control" id="@id" name="Input.RequesterName" value="@Model.Input.RequesterName" placeholder="@f.Placeholder" required="@f.Required" autocomplete="name" />
+                                    break;
+                                case FieldType.RequesterEmail:
+                                    <label class="form-label" for="@id">@f.Label</label>
+                                    <input class="form-control" id="@id" type="email" name="Input.RequesterEmail" value="@Model.Input.RequesterEmail" placeholder="@f.Placeholder" required autocomplete="email" />
+                                    break;
+                                case FieldType.Supplier:
+                                    <label class="form-label" for="@id">@f.Label@Req(f)</label>
+                                    <input class="form-control" id="@id" name="Input.SupplierName" value="@Model.Input.SupplierName" placeholder="@f.Placeholder" required="@f.Required" list="supplier-list" autocomplete="off" maxlength="120" />
+                                    <datalist id="supplier-list">@foreach (var sup in Model.Suppliers) { <option value="@sup"></option> }</datalist>
+                                    break;
+                                case FieldType.Department:
+                                    <span class="form-label d-block">@f.Label</span>
+                                    <div class="segmented">
+                                        @foreach (var d in Departments.All)
+                                        {
+                                            <label class="seg"><input type="radio" name="Input.Department" value="@d" checked="@(Model.Input.Department == d)" required /><span>@d</span></label>
+                                        }
+                                    </div>
+                                    break;
+                                case FieldType.DateNeeded:
+                                    <label class="form-label" for="needed">@f.Label</label>
+                                    <input class="form-control date-input" id="needed" type="date" name="Input.NeededBy" value="@Model.Input.NeededBy.ToString("yyyy-MM-dd")" min="@today" required />
+                                    break;
+                                case FieldType.Currency:
+                                    <label class="form-label" for="currency">@f.Label</label>
+                                    <select class="form-select currency-select" id="currency" name="Input.Currency" required>
+                                        @foreach (var c in f.Options)
+                                        {
+                                            <option value="@c" selected="@(c == Model.Input.Currency)" title="@CurrencyNames.Name(c)">@c</option>
+                                        }
+                                    </select>
+                                    break;
+                                case FieldType.LineItems:
+                                    <div class="items-head"><span>Item</span><span>Qty</span><span>Unit price</span><span class="r">Excl. VAT</span><span class="r">Incl. VAT</span><span></span></div>
+                                    <div id="items">
+                                        @for (var i = 0; i < Model.Input.Lines.Count; i++)
+                                        {
+                                            var l = Model.Input.Lines[i];
+                                            <div class="item-row">
+                                                <input class="form-control" data-f="Description" name="Input.Lines[@i].Description" value="@l.Description" placeholder="Item" required />
+                                                <input class="form-control" data-f="Quantity" type="number" min="1" max="100000" step="1" inputmode="numeric" data-numeric="int" name="Input.Lines[@i].Quantity" value="@(l.Quantity == 0 ? "" : l.Quantity)" placeholder="1" required />
+                                                <input class="form-control" data-f="UnitAmount" type="number" min="0.01" max="100000000" step="0.01" inputmode="decimal" data-numeric="money" name="Input.Lines[@i].UnitAmount" value="@(l.UnitAmount == 0 ? "" : l.UnitAmount.ToString(inv))" placeholder="0.00" required />
+                                                <span class="lx r">0.00</span>
+                                                <span class="li r">0.00</span>
+                                                <button type="button" class="icon-btn remove-item" title="Remove" aria-label="Remove item">✕</button>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="items-foot">
+                                        <button type="button" class="add-btn" id="add-item">+ Item</button>
+                                        <dl class="sum">
+                                            <dt>Excl. VAT</dt><dd id="t-ex">0.00</dd>
+                                            <dt>Incl. VAT</dt><dd id="t-in">0.00</dd>
+                                        </dl>
+                                    </div>
+                                    break;
+                                case FieldType.RequesterSignature:
+                                    <span class="form-label d-block">@f.Label</span>
+                                    @await Html.PartialAsync("_SignaturePad", ("Input.Signature", po == null ? "Draw to sign" : "Sign again"))
+                                    break;
+
+                                // ----- Fields added by admins -----
+                                case FieldType.Text:
+                                    <label class="form-label" for="@id">@f.Label@Req(f)</label>
+                                    <input class="form-control" id="@id" name="answers[@f.Key]" value="@Model.Answer(f.Key).FirstOrDefault()" placeholder="@f.Placeholder" maxlength="200" required="@f.Required" />
+                                    break;
+                                case FieldType.MultiLine:
+                                    <label class="form-label" for="@id">@f.Label@Req(f)</label>
+                                    <textarea class="form-control" id="@id" name="answers[@f.Key]" rows="3" placeholder="@f.Placeholder" maxlength="2000" required="@f.Required">@Model.Answer(f.Key).FirstOrDefault()</textarea>
+                                    break;
+                                case FieldType.Number:
+                                    <label class="form-label" for="@id">@f.Label@Req(f)</label>
+                                    <input class="form-control date-input" id="@id" type="number" step="any" inputmode="decimal" data-numeric="any" name="answers[@f.Key]" value="@Model.Answer(f.Key).FirstOrDefault()" placeholder="@f.Placeholder" required="@f.Required" />
+                                    break;
+                                case FieldType.Date:
+                                    <label class="form-label" for="@id">@f.Label@Req(f)</label>
+                                    <input class="form-control date-input" id="@id" type="date" name="answers[@f.Key]" value="@Model.Answer(f.Key).FirstOrDefault()" required="@f.Required" />
+                                    break;
+                                case FieldType.Dropdown:
+                                    <label class="form-label" for="@id">@f.Label@Req(f)</label>
+                                    <select class="form-select currency-select" id="@id" name="answers[@f.Key]" required="@f.Required">
+                                        <option value="">Choose…</option>
+                                        @foreach (var o in f.Options) { <option selected="@(Model.Answer(f.Key).Contains(o))">@o</option> }
+                                    </select>
+                                    break;
+                                case FieldType.Radio:
+                                    <span class="form-label d-block">@f.Label@Req(f)</span>
+                                    <div class="choice-list">
+                                        @foreach (var o in f.Options)
+                                        {
+                                            <label class="opt"><input type="radio" name="answers[@f.Key]" value="@o" checked="@(Model.Answer(f.Key).Contains(o))" required="@f.Required" /> <span>@o</span></label>
+                                        }
+                                    </div>
+                                    break;
+                                case FieldType.Checkboxes:
+                                    <span class="form-label d-block">@f.Label@Req(f)</span>
+                                    <div class="choice-list" data-required-group="@(f.Required ? "true" : "false")" data-label="@f.Label">
+                                        @foreach (var o in f.Options)
+                                        {
+                                            <label class="opt"><input type="checkbox" name="answers[@f.Key]" value="@o" checked="@(Model.Answer(f.Key).Contains(o))" /> <span>@o</span></label>
+                                        }
+                                    </div>
+                                    break;
+                            }
+                            @if (!string.IsNullOrWhiteSpace(f.Help)) { <div class="hint">@f.Help</div> }
+                            <partial name="_SectionNotes" model="(po, f.Key, true, form)" />
+                        </div>
+                    }
+                    </div>
+                </section>
+            }
+
+        <div class="fw-foot">
+            <div class="fw-route">
+                <div><span class="muted">Approver:</span> <b id="route"></b></div>
+                <div class="muted small" id="route-why"></div>
+            </div>
+            @if (po != null)
+            {
+                <input class="form-control fw-note" id="corr-note" name="Input.Comment" maxlength="1000" placeholder="Note (optional)" value="@Model.Input.Comment" aria-label="Note" />
+            }
+            <button class="btn btn-primary" type="submit">@(po == null ? "Submit" : "Resubmit")</button>
+        </div>
+        <div class="err px-3 pb-2" id="form-error" role="alert"></div>
+        </div>
+</form>
+</div>
+
+@section Scripts {
+<script src="~/js/sigpad.js" asp-append-version="true"></script>
+<script>
+(() => {
+    const items = document.getElementById('items');
+    const managerLimit = @Model.ManagerLimit.ToString(inv);
+    const financeLimit = @Model.FinanceLimit.ToString(inv);
+    const vatRate = @Model.VatRate.ToString(inv);
+    const limitsIncludeVat = @(Model.LimitsIncludeVat ? "true" : "false");
+    const isCorrection = @(po == null ? "false" : "true");
+    const cents = n => Math.round((n + Number.EPSILON) * 100) / 100;
+    const money = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+
+    // Numbers only: block letters, signs and "e" in number boxes; no more than 2 decimals in money.
+    document.addEventListener('keydown', e => {
+        const kind = e.target.dataset?.numeric;
+        if (!kind || e.ctrlKey || e.metaKey || e.key.length > 1) return;
+        const allowed = kind === 'int' ? /[0-9]/ : /[0-9.]/;
+        if (!allowed.test(e.key)) e.preventDefault();
+    });
+    document.addEventListener('input', e => {
+        if (e.target.dataset?.numeric !== 'money') return;
+        const v = e.target.value;
+        if (/\.\d{3,}$/.test(v)) e.target.value = v.replace(/(\.\d{2})\d+$/, '$1');
+    });
+
+    function renumber() {
+        [...items.children].forEach((row, i) =>
+            row.querySelectorAll('[data-f]').forEach(inp => inp.name = `Input.Lines[${i}].${inp.dataset.f}`));
+        items.querySelectorAll('.remove-item').forEach(b => b.disabled = items.children.length === 1);
+    }
+
+    function addItem() {
+        const row = items.firstElementChild.cloneNode(true);
+        row.querySelectorAll('input').forEach(i => i.value = '');
+        items.appendChild(row);
+        renumber();
+        update();
+        row.querySelector('input').focus();
+    }
+
+    function update() {
+        let sub = 0;
+        [...items.children].forEach(row => {
+            const q = parseInt(row.querySelector('[data-f=Quantity]').value) || 0;
+            const a = parseFloat(row.querySelector('[data-f=UnitAmount]').value) || 0;
+            const line = cents(q * a);
+            row.querySelector('.lx').textContent = money(line);
+            row.querySelector('.li').textContent = money(cents(line * (1 + vatRate)));
+            sub += line;
+        });
+        sub = cents(sub);
+        const total = cents(sub + cents(sub * vatRate));   // VAT is worked out on the subtotal, like the server
+        const cur = document.getElementById('currency')?.value ?? '';
+        set('t-ex', `${cur} ${money(sub)}`); set('t-in', `${cur} ${money(total)}`);
+
+        const amount = limitsIncludeVat ? total : sub;
+        const dep = document.querySelector('input[name="Input.Department"]:checked')?.value || 'Department';
+        // The amount picks the approvers: up to 5,000 the manager; then finance; over 50,000 finance + director.
+        const manager = dep === 'Finance' ? 'Finance manager' : dep === 'Department' ? 'Department manager' : dep + ' manager';
+        const steps = amount <= managerLimit ? [manager] : amount <= financeLimit ? ['Finance manager'] : ['Finance manager', 'Director'];
+        const why = amount <= managerLimit ? `Up to ${money(managerLimit)}` : amount <= financeLimit ? `Over ${money(managerLimit)}` : `Over ${money(financeLimit)}`;
+        document.getElementById('route').textContent = steps.join(' → ');
+        document.getElementById('route-why').textContent = `${why}${limitsIncludeVat ? ' incl. VAT' : ''}`;
+    }
+
+    document.getElementById('add-item').addEventListener('click', addItem);
+    items.addEventListener('click', e => {
+        const btn = e.target.closest('.remove-item');
+        if (!btn || items.children.length === 1) return;
+        btn.closest('.item-row').remove();
+        renumber();
+        update();
+    });
+    const form = document.getElementById('po-form');
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+
+    form.addEventListener('beforeconfirm', e => {
+        const err = document.getElementById('form-error');
+        err.textContent = '';
+        for (const group of document.querySelectorAll('[data-required-group="true"]')) {
+            if (!group.querySelector('input:checked')) { e.preventDefault(); err.textContent = `Pick an option: ${group.dataset.label}.`; group.scrollIntoView({ block: 'center' }); return; }
+        }
+        const sig = form.querySelector('input[name="Input.Signature"]');
+        if (sig && !sig.value) { e.preventDefault(); err.textContent = 'Sign first.'; sig.closest('[data-sigpad]').scrollIntoView({ block: 'center' }); return; }
+        const dep = document.querySelector('input[name="Input.Department"]:checked')?.value;
+        e.detail.confirm = {
+            title: form.dataset.confirm,
+            body: `${document.getElementById('t-in').textContent} incl. VAT · ${document.getElementById('route').textContent}`,
+            ok: form.dataset.confirmOk,
+            tone: 'primary'
+        };
+    });
+
+    renumber();
+    update();
+})();
+</script>
+}

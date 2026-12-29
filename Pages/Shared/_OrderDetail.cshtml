@@ -1,0 +1,178 @@
+@model PoApproval.Pages.OrdersModel
+@*
+    The selected order, top to bottom:
+    who/what/amount → where it is and WHY → the order → sign-offs → the decision (or what to do next).
+*@
+@{
+    var po = Model.Order!;
+    ViewData["Annotate"] = Model.CanReview;
+    var earlier = po.OpenIssues;
+    var correction = Model.LastCorrection;
+    var lastReject = po.History.LastOrDefault(h => h.Outcome == Outcome.Rejected);
+    string ChangeFor(string key) => string.Join("; ", po.LastChanges.Where(c => c.Key == key).Select(c => $"{c.Before} → {c.After}"));
+}
+
+<header class="dh">
+    <div>
+        <div class="dh-meta"><b>@po.Number</b><span class="pill pill-@po.Stage">@Model.StepName</span></div>
+        <h2>@(string.IsNullOrWhiteSpace(po.SupplierName) ? "—" : po.SupplierName)</h2>
+        <div class="dh-sub">@po.Department · @po.RequesterName · @po.CreatedAt.ToString("d MMM yyyy")</div>
+    </div>
+    <div class="dh-total"><b>@po.TotalText</b><span>incl. VAT</span></div>
+</header>
+
+<partial name="_Progress" model="po" />
+
+@* Where it is, and why. *@
+<div class="why">
+    @switch (po.Stage)
+    {
+        case Stage.Approved:
+            <span><b>Approved</b> on @po.FinishedAt?.ToString("d MMM yyyy").</span>
+            break;
+        case Stage.Withdrawn:
+            <span><b>Withdrawn</b> by @po.RequesterName on @po.FinishedAt?.ToString("d MMM yyyy").</span>
+            break;
+        case Stage.ReturnedToRequester:
+            <span><b>Rejected</b> by @lastReject?.UserName@(lastReject?.Comment != null ? $": “{lastReject.Comment}”" : ".") With @po.RequesterName to fix or withdraw.</span>
+            break;
+        default:
+            <span>@(Model.CanReview ? "Waiting for you" : $"Waiting for {Model.AssigneeName ?? "someone in this role"}") (@Model.StepName). <span class="muted">@Model.RouteReason</span></span>
+            break;
+    }
+</div>
+
+@if (Model.AdminView) { <div class="note-bar">Admin view · read only</div> }
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="banner banner-error" role="alert">@foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <div>@e.ErrorMessage</div> }</div>
+}
+
+<div class="tabs" role="tablist">
+    <button class="tab active" type="button" role="tab" data-tab="order">Order</button>
+    <button class="tab" type="button" role="tab" data-tab="history">History <span class="tab-n">@po.History.Count</span></button>
+    @if (Model.Related.Count > 0) { <button class="tab" type="button" role="tab" data-tab="related">Same supplier <span class="tab-n">@Model.Related.Count</span></button> }
+    <a class="tab-link" href="/Requests/Print/@po.Id" target="_blank" rel="noopener">Print</a>
+</div>
+
+<div data-panel="order">
+    @if (Model.ShowCorrection && !Model.IsRequester && correction != null)
+    {
+        <div class="corr">
+            <div class="corr-head">Changed by @correction.UserName</div>
+            @if (po.LastChanges.Count > 0)
+            {
+                <table class="changes">
+                    @foreach (var c in po.LastChanges)
+                    {
+                        <tr><th>@c.Label</th><td class="before">@c.Before</td><td class="arrow">→</td><td class="after">@c.After</td></tr>
+                    }
+                </table>
+            }
+            @if (correction.Comment != null) { <div class="corr-note">“@correction.Comment”</div> }
+            @if (correction.RestartedApprovals) { <div class="corr-note muted">Amounts changed · approvals restarted</div> }
+        </div>
+    }
+
+    <partial name="_PoSections" model="po" />
+    <partial name="_SignOff" model="po" />
+
+    @* ---------- What happens next, below the order ---------- *@
+    @if (Model.CanReview)
+    {
+        <form method="post" asp-page="/Orders" asp-page-handler="Review" asp-route-id="@po.Id" asp-route-f="@Model.Filter" asp-route-q="@Model.Query" asp-route-dept="@Model.Dept"
+              id="action-form" class="decide" data-confirm="Are you sure?"
+              data-po="@po.Number" data-total="@po.TotalText" data-next="@Model.NextStepName" data-requester="@po.RequesterName">
+            <input type="hidden" name="action" id="action" />
+            <h3>Your decision</h3>
+
+            @if (earlier.Count > 0)
+            {
+                <div class="lbl">Check the corrections</div>
+                @foreach (var i in earlier)
+                {
+                    var change = ChangeFor(i.Section);
+                    <div class="chk" style="--mk:@Model.Form.ColorFor(i.Section)">
+                        <div class="chk-t"><b>@i.Label</b> @i.Comment</div>
+                        <div class="chk-change @(change == "" ? "none" : "")">@(change == "" ? "Not changed" : change)</div>
+                        <select class="form-select form-select-sm check-select" name="checks[@i.Id]" aria-label="@i.Label corrected?">
+                            <option value="">Check…</option>
+                            <option value="fixed">Fixed</option>
+                            <option value="stillwrong">Still wrong</option>
+                        </select>
+                    </div>
+                }
+            }
+
+            <div class="lbl">Did you find an error?</div>
+            <div class="found" role="radiogroup" aria-label="Did you find an error?">
+                <label class="found-opt"><input type="radio" name="found" value="no" /> <span>No, it’s correct</span></label>
+                <label class="found-opt"><input type="radio" name="found" value="yes" /> <span>Yes, there’s an error</span></label>
+            </div>
+
+            <div class="when" data-when="no" hidden>
+                <div class="lbl">Sign to approve</div>
+                @await Html.PartialAsync("_SignaturePad", ("signature", $"{Model.Me.Name} · {Model.Me.RoleText}"))
+                <div class="decide-foot">
+                    <span class="muted small">Next: @Model.NextStepName</span>
+                    <button type="submit" class="btn btn-success" id="approve-btn" data-action="Approve">Approve</button>
+                </div>
+                <div class="lock-note" id="approve-locked" hidden></div>
+            </div>
+
+            <div class="when" data-when="yes" hidden>
+                <div class="hint-line" id="cards-empty">Click the wrong field(s) above to flag them.</div>
+                <div id="cards"></div>
+                <span id="card-count" hidden>0</span>
+                <textarea class="form-control mt-2" id="overall" name="comment" rows="2" maxlength="1000" placeholder="Reason for rejecting" aria-label="Reason"></textarea>
+                <div class="decide-foot">
+                    <span class="muted small">Goes back to @po.RequesterName</span>
+                    <button type="submit" class="btn btn-danger" id="reject-btn" data-action="Reject">Reject</button>
+                </div>
+            </div>
+            <div id="client-error" class="err mt-2" role="alert"></div>
+        </form>
+    }
+    else if (Model.CanFix)
+    {
+        <div class="decide bad">
+            <h3>Rejected: fix it or withdraw it</h3>
+            @if (earlier.Count > 0)
+            {
+                <ul class="fix-list">@foreach (var i in earlier) { <li><b>@i.Label</b> @i.Comment</li> }</ul>
+            }
+            <div class="decide-foot">
+                <form method="post" asp-page="/Orders" asp-page-handler="Withdraw" asp-route-id="@po.Id" asp-route-f="@Model.Filter"
+                      data-confirm="Withdraw @po.Number?" data-confirm-body="It closes for good." data-confirm-ok="Withdraw" data-confirm-tone="danger">
+                    <button class="btn btn-link text-danger" type="submit">Withdraw</button>
+                </form>
+                <a class="btn btn-primary" asp-page="/Requests/Edit" asp-route-id="@po.Id">Fix &amp; resubmit</a>
+            </div>
+        </div>
+    }
+</div>
+
+<div data-panel="history" hidden>
+    <partial name="_History" model="po" />
+</div>
+
+@if (Model.Related.Count > 0)
+{
+    <div data-panel="related" hidden>
+        @foreach (var r in Model.Related)
+        {
+            <a class="rel-row" href="@Model.ListUrl(null, r.Id)"><span>@r.Number</span><span class="muted">@r.Date.ToString("d MMM yyyy")</span><span class="r">@r.TotalText</span><span class="status status-@r.StatusTone">@r.Status</span></a>
+        }
+    </div>
+}
+
+<template id="card-template">
+    <div class="ccard">
+        <div class="ccard-head">
+            <span class="ccard-num"></span>
+            <span class="ccard-label"></span>
+            <button type="button" class="icon-btn ccard-remove" title="Remove" aria-label="Remove flag">✕</button>
+        </div>
+        <textarea class="form-control" rows="1" maxlength="1000"></textarea>
+    </div>
+</template>

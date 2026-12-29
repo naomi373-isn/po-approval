@@ -1,0 +1,83 @@
+@page
+@model PoApproval.Pages.Admin.UsersModel
+@{
+    ViewData["Title"] = "Users";
+}
+<div class="page-head">
+    <h1>Users</h1>
+    <p>Create accounts and manage roles, admin rights, passwords and access.</p>
+</div>
+<partial name="_AdminNav" />
+
+<partial name="_TempPassword" />
+@if (Model.Error != null) { <div class="banner banner-error" role="alert">@Model.Error</div> }
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="d-flex justify-content-end mb-2">
+            @if (Model.ShowRemoved) { <a class="small" href="/Admin/Users">Hide removed people</a> }
+            else if (Model.RemovedCount > 0) { <a class="small" href="/Admin/Users?removed=true">Show removed people (@Model.RemovedCount)</a> }
+        </div>
+        <div class="panel">
+            <table class="log">
+                <thead><tr><th>Person</th><th>Role</th><th>Access</th><th>Last sign-in</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var u in Model.Users)
+                    {
+                        <tr class="@(u.IsActive ? "" : "row-off")">
+                            <td><strong>@u.Name</strong><div class="muted small">@u.Email</div></td>
+                            <td>@u.RoleText</td>
+                            <td>
+                                @if (u.Status == AccountStatus.Removed) { <span class="status status-grey">Removed</span> }
+                                else if (u.Status == AccountStatus.Suspended) { <span class="status status-warn" title="@u.StatusReason">@u.StatusText</span> }
+                                else if (u.LockedUntil > DateTime.Now) { <span class="status status-bad">Locked</span> }
+                                else { <span class="status status-ok">Active</span> }
+                                @if (u.HasAdminRights) { <span class="status status-warn">Admin</span> }
+                                @if (u.MustChangePassword && u.IsActive) { <div class="muted small mt-1">Must set own password</div> }
+                            </td>
+                            <td class="when">@(u.LastSignInAt?.ToString("d MMM, HH:mm") ?? "Never")</td>
+                            <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/Admin/User/@u.Id">Manage</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <form method="post" asp-page-handler="Create" class="panel" data-confirm="Create this account?" data-confirm-body="A temporary password will be shown once. The person must choose their own password at first sign-in." data-confirm-ok="Yes, create it">
+            <div class="panel-head">New account</div>
+            <div class="panel-body">
+                <label class="form-label" for="n">Full name</label>
+                <input class="form-control" id="n" name="name" required />
+                <label class="form-label mt-3" for="e">Work email (sign-in)</label>
+                <input class="form-control" id="e" name="email" type="email" required />
+                <label class="form-label mt-3" for="r">Role</label>
+                <select class="form-select" id="r" name="role">
+                    <option value="Requester">Requester</option>
+                    <option value="DepartmentManager">Department manager</option>
+                    <option value="FinanceManager">Finance manager</option>
+                    <option value="Director">Director</option>
+                </select>
+                <div id="dep-wrap" hidden>
+                    <label class="form-label mt-3" for="dep">Department</label>
+                    <select class="form-select" id="dep" name="department">
+                        @foreach (var d in Departments.All) { <option>@d</option> }
+                    </select>
+                </div>
+                <div class="form-check mt-3">
+                    <input class="form-check-input" type="checkbox" id="adm" name="makeAdmin" value="true" />
+                    <label class="form-check-label" for="adm">Make this person an admin</label>
+                </div>
+                <button class="btn btn-primary w-100 mt-3">Create account</button>
+                <p class="hint mb-0">Each approving role can only have one active holder.</p>
+            </div>
+        </form>
+    </div>
+</div>
+@section Scripts {
+<script>
+    const role = document.getElementById('r');
+    const sync = () => document.getElementById('dep-wrap').hidden = role.value !== 'DepartmentManager';
+    role.addEventListener('change', sync); sync();
+</script>
+}

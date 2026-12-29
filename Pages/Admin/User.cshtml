@@ -1,0 +1,124 @@
+@page "{id:int}"
+@model PoApproval.Pages.Admin.UserModel
+@{
+    var u = Model.Target!;
+    ViewData["Title"] = u.Name;
+}
+<div class="page-head">
+    <div class="crumbs"><a href="/Admin/Users">Users</a> / @u.Name</div>
+    <h1>@u.Name @if (Model.IsMe) { <span class="status status-grey align-middle">You</span> }</h1>
+    <p>@u.Email · @u.RoleText @(u.HasAdminRights || u.IsAdmin ? "· Admin" : "") · <span class="status @(u.Status switch { AccountStatus.Active => "status-ok", AccountStatus.Suspended => "status-warn", _ => "status-grey" })">@u.StatusText</span></p>
+</div>
+<partial name="_AdminNav" />
+<partial name="_TempPassword" />
+@if (Model.Error != null) { <div class="banner banner-error" role="alert">@Model.Error</div> }
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <form method="post" asp-page-handler="Role" asp-route-id="@u.Id" class="panel mb-4" data-confirm="Change @u.Name’s role?" data-confirm-body="They will be signed out. Open tasks move to the new role holder." data-confirm-ok="Yes, change role">
+            <div class="panel-head">Role</div>
+            <div class="panel-body">
+                <select class="form-select" id="r" name="role">
+                    @foreach (var r in Enum.GetValues<Role>())
+                    {
+                        <option value="@r" selected="@(r == u.Role)">@(r switch { Role.DepartmentManager => "Department manager", Role.FinanceManager => "Finance manager", _ => r.ToString() })</option>
+                    }
+                </select>
+                <div id="dep-wrap" class="mt-2">
+                    <select class="form-select" name="department">
+                        @foreach (var d in Departments.All) { <option selected="@(d == u.Department)">@d</option> }
+                    </select>
+                </div>
+                <button class="btn btn-primary mt-3">Save role</button>
+            </div>
+        </form>
+
+        <div class="panel">
+            <div class="panel-head">Access</div>
+            <div class="panel-body d-grid gap-3">
+                <form method="post" asp-page-handler="Admin" asp-route-id="@u.Id" data-confirm="@(u.IsAdmin ? $"Remove admin rights from {u.Name}?" : $"Make {u.Name} an admin?")"
+                      data-confirm-body="@(u.IsAdmin ? "They lose access to the Admin section." : "They will be able to manage every account, see every order and make other admins.") All admins are told." data-confirm-ok="Yes" data-confirm-tone="@(u.IsAdmin ? "danger" : "primary")">
+                    <input type="hidden" name="makeAdmin" value="@(!u.IsAdmin)" />
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div><strong>Admin rights</strong><div class="muted small">@(u.HasAdminRights || u.IsAdmin ? "This person is an admin." : "Not an admin.")</div></div>
+                        @if (u.Role == Role.Director)
+                        {
+                            <span class="status status-ok">Always admin (Director)</span>
+                        }
+                        else
+                        {
+                            <button class="btn @(u.IsAdmin ? "btn-outline-danger" : "btn-outline-primary")" disabled="@((Model.IsMe && u.IsAdmin) || !u.IsActive)">@(u.IsAdmin ? "Remove admin" : "Make admin")</button>
+                        }
+                    </div>
+                </form>
+                <form method="post" asp-page-handler="Reset" asp-route-id="@u.Id" data-confirm="Reset @u.Name’s password?" data-confirm-body="Their current password stops working and they are signed out. You get a temporary password to give them." data-confirm-ok="Yes, reset" data-confirm-tone="danger">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div><strong>Password</strong><div class="muted small">@(u.MustChangePassword ? "Waiting for them to set their own." : "Set by the person.")</div></div>
+                        <button class="btn btn-outline-secondary">Reset password</button>
+                    </div>
+                </form>
+                @if (u.LockedUntil > DateTime.Now)
+                {
+                    <form method="post" asp-page-handler="Unlock" asp-route-id="@u.Id" data-confirm="Unlock @u.Name’s account?" data-confirm-ok="Yes, unlock">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div><strong>Locked</strong><div class="muted small">Too many wrong passwords. Unlocks by itself at @u.LockedUntil?.ToString("HH:mm").</div></div>
+                            <button class="btn btn-outline-secondary">Unlock now</button>
+                        </div>
+                    </form>
+                }
+                @if (u.Status == AccountStatus.Active)
+                {
+                    <form method="post" asp-page-handler="Status" asp-route-id="@u.Id" class="status-form" data-confirm="Suspend @u.Name?"
+                          data-confirm-body="They are signed out at once and can’t sign in until reactivated. Their open tasks move to whoever holds the role, or wait." data-confirm-ok="Yes, suspend" data-confirm-tone="danger">
+                        <input type="hidden" name="status" value="Suspended" />
+                        <strong>Suspend</strong><div class="muted small mb-2">For example while on leave. Nothing is lost; reactivate later.</div>
+                        <div class="row g-2">
+                            <div class="col-7"><input class="form-control" name="reason" placeholder="Reason, e.g. On leave" minlength="3" required disabled="@Model.IsMe" /></div>
+                            <div class="col-5"><input class="form-control" type="date" name="until" min="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" title="Expected return (optional)" disabled="@Model.IsMe" /></div>
+                        </div>
+                        <button class="btn btn-outline-warning mt-2" disabled="@Model.IsMe">Suspend account</button>
+                    </form>
+                    <form method="post" asp-page-handler="Status" asp-route-id="@u.Id" class="status-form" data-confirm="Remove @u.Name from the system?"
+                          data-confirm-body="They can’t sign in any more and disappear from the lists. Nothing is deleted: their requests, reviews and history stay, and the account can be restored." data-confirm-ok="Yes, remove" data-confirm-tone="danger">
+                        <input type="hidden" name="status" value="Removed" />
+                        <strong>Remove from the system</strong><div class="muted small mb-2">When they are no longer part of the organisation.</div>
+                        <input class="form-control" name="reason" placeholder="Reason, e.g. Left the company" minlength="3" required disabled="@Model.IsMe" />
+                        <button class="btn btn-outline-danger mt-2" disabled="@Model.IsMe">Remove person</button>
+                    </form>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="Status" asp-route-id="@u.Id" data-confirm="@(u.Status == AccountStatus.Removed ? $"Restore {u.Name}?" : $"Reactivate {u.Name}?")"
+                          data-confirm-body="They can sign in again with their old password and role." data-confirm-ok="Yes" data-confirm-tone="success">
+                        <input type="hidden" name="status" value="Active" />
+                        <div class="banner banner-warn mb-2">
+                            <div class="banner-title">@u.StatusText</div>
+                            @if (u.StatusReason != null) { <div>Reason: @u.StatusReason</div> }
+                            <div class="muted small">By @u.StatusChangedBy · @u.StatusChangedAt?.ToString("d MMM yyyy, HH:mm")</div>
+                            @if (u.SuspendedUntil is { } back && back <= DateTime.Today) { <div class="mt-1"><strong>The return date has passed.</strong></div> }
+                        </div>
+                        <button class="btn btn-success">@(u.Status == AccountStatus.Removed ? "Restore to the system" : "Reactivate account")</button>
+                    </form>
+                }
+                @if (Model.IsMe) { <div class="hint">You can’t remove your own admin rights, suspend or remove yourself. Another admin must do that.</div> }
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="panel mb-4">
+            <div class="panel-head">What @u.Name can do</div>
+            <div class="panel-body"><ul class="can-list mb-0">@foreach (var p in Permissions.Describe(u)) { <li>@p</li> }</ul></div>
+        </div>
+        <div class="panel">
+            <div class="panel-head">Recent activity</div>
+            <partial name="_AuditTable" model="Model.Activity" />
+        </div>
+    </div>
+</div>
+@section Scripts {
+<script>
+    const role = document.getElementById('r');
+    const sync = () => document.getElementById('dep-wrap').hidden = role.value !== 'DepartmentManager';
+    role.addEventListener('change', sync); sync();
+</script>
+}

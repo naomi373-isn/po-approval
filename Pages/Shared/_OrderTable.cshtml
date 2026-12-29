@@ -1,0 +1,17 @@
+@model List<PoApproval.Pages.OrderRow>
+<div class="list-head">
+    <span>Number</span><span>Supplier</span><span class="r">Total</span><span>Status</span><span>Open errors</span><span>Where it is</span>
+</div>
+<div>
+    @foreach (var o in Model)
+    {
+        <a class="list-row" href="/Orders/@o.Id">
+            <span class="num">@o.Number</span>
+            <span>@o.Supplier <span class="muted">· @o.Department</span></span>
+            <span class="r fw-semibold">@o.TotalText</span>
+            <span><span class="status status-@o.StatusTone">@o.Status</span></span>
+            <span>@if (o.OpenErrors > 0) { <span class="status status-bad">@o.OpenErrors open</span> } else { <span class="muted">None</span> }</span>
+            <span><span class="pill pill-@o.Stage">@o.StepName</span><small class="muted d-block mt-1">@(o.Assignee == "Finished" ? "Finished" : $"With {o.Assignee}")</small></span>
+        </a>
+    }
+</div>
