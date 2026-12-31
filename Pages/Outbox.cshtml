@@ -19,13 +19,16 @@
 {
     <div class="panel"><div class="empty">No emails for you yet.</div></div>
 }
-@foreach (var m in mails)
+else
 {
-    <div class="panel mb-3">
-        <div class="panel-head">
-            <span>@m.Subject</span>
-            <span class="muted small fw-normal">@m.At.ToString("d MMM, HH:mm")</span>
-        </div>
-        <div class="panel-body"><pre class="email-body">@m.Body</pre></div>
+    <div class="panel mail-list">
+        @foreach (var m in mails)
+        {
+            var subject = m.Subject;
+            <details class="mail">
+                <summary><span class="mail-subj">@subject</span><span class="mail-when">@m.At.ToString("d MMM, HH:mm")</span></summary>
+                <pre class="email-body">@m.Body</pre>
+            </details>
+        }
     </div>
 }

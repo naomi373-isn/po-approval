@@ -26,13 +26,17 @@
                 <a class="sn-brand" href="/Orders" title="Purchase Orders"><span class="brand-mark">PO</span><span class="sn-text">Approvals</span></a>
                 <button type="button" class="sn-toggle" id="nav-toggle" title="Collapse or expand the menu" aria-label="Collapse or expand the menu">‹</button>
             </div>
+            <a class="sn-cta @(path.Equals("/Requests/Edit", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="/Requests/Edit" title="New order"><span class="ic">＋</span><span class="sn-text">New order</span></a>
             <nav class="sn-links">
-                <a class="@Active("/Orders")" href="/Orders" title="Purchase orders"><span class="ic">▤</span><span class="sn-text">Orders</span>@if (myTasks > 0) { <span class="sn-badge">@myTasks</span> }</a>
-                <a class="@(path.Equals("/Requests/Edit", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="/Requests/Edit" title="New request"><span class="ic">＋</span><span class="sn-text">New order</span></a>
+                <div class="sn-group">Work</div>
+                <a class="@Active("/Orders")" href="/Orders" title="Orders"><span class="ic">▤</span><span class="sn-text">Orders</span>@if (myTasks > 0) { <span class="sn-badge" title="@myTasks waiting for you">@myTasks</span> }</a>
                 <a class="@Active("/Repository")" href="/Repository" title="Repository"><span class="ic">▦</span><span class="sn-text">Repository</span></a>
-                <a class="@Active("/Outbox")" href="/Outbox" title="My emails"><span class="ic">✉</span><span class="sn-text">Emails</span></a>
+                <div class="sn-group">Personal</div>
+                <a class="@Active("/Outbox")" href="/Outbox" title="My emails"><span class="ic">✉</span><span class="sn-text">My emails</span></a>
+                <a class="@(path.Equals("/Account", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="/Account" title="My account"><span class="ic">◉</span><span class="sn-text">My account</span></a>
                 @if (Permissions.CanAdminister(me))
                 {
+                    <div class="sn-group">Manage</div>
                     <a class="@Active("/Admin")" href="/Admin" title="Admin"><span class="ic">◆</span><span class="sn-text">Admin</span></a>
                 }
             </nav>

@@ -20,7 +20,7 @@
                     <dt>Admin</dt><dd>@(me.HasAdminRights ? "Yes" : "No")</dd>
                     <dt>Last sign-in</dt><dd>@(me.LastSignInAt?.ToString("d MMM yyyy, HH:mm") ?? "–")</dd>
                 </dl>
-                <a class="btn btn-outline-primary w-100" asp-page="/Account/ChangePassword">Change password</a>
+                <a class="btn btn-outline-primary btn-sm" asp-page="/Account/ChangePassword">Change password</a>
                 <p class="hint mt-2 mb-0">Only an admin can change your name, email, role or admin rights.</p>
             </div>
         </div>
