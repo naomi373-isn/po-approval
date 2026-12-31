@@ -42,7 +42,7 @@
         <tbody>
             <tr><td>Requester</td><td>@po.RequesterName</td><td>Submitted</td><td>@po.RequesterSignedAt?.ToString("d MMM yyyy, HH:mm")</td>
                 <td>@if (po.RequesterSignature != null) { <img src="@po.RequesterSignature" alt="Signature" /> }</td></tr>
-            @foreach (var s in po.SignOffs())
+            @foreach (var s in Model.HideApprovals ? new List<HistoryEntry>() : po.SignOffs())
             {
                 <tr><td>@s.RoleText</td><td>@s.UserName</td><td>@s.Outcome@(s.Comment == null ? "" : $": {s.Comment}")</td><td>@s.At.ToString("d MMM yyyy, HH:mm")</td>
                     <td>@if (s.Signature != null) { <img src="@s.Signature" alt="Signature" /> }</td></tr>
@@ -50,6 +50,7 @@
         </tbody>
     </table>
 
+    @if (Model.HideApprovals) { <p class="note">The order is still in approval: earlier decisions are listed under History only.</p> }
     <h2>History</h2>
     <ol class="hist">
         @foreach (var h in po.History)

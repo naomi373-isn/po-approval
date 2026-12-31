@@ -1042,3 +1042,11 @@ b { font-weight: 600; }
 .act.warn { color: #b45309; }
 .fw-route[hidden] { display: block !important; visibility: hidden; }
 .repo-table td:first-child, .repo-table td.r { white-space: nowrap; }
+.so-note { margin-top: 6px; }
+
+/* error pages */
+.err-card { max-width: 440px; margin: 12vh auto; background: #fff; border: 1px solid var(--line); padding: 28px 30px; text-align: center; }
+.err-code { font-size: 12px; font-weight: 700; color: var(--brand); letter-spacing: .1em; }
+.err-card h1 { font-size: 18px; font-weight: 700; margin: 6px 0 8px; }
+.err-card p { font-size: 13px; color: var(--ink-2); }
+.o-more { display: block; padding: 10px 12px; font-size: 12px; text-align: center; color: var(--brand); }

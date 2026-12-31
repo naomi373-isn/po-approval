@@ -57,10 +57,13 @@ public class WorkflowService
     private readonly DataStore _store;
     private readonly WorkflowOptions _options;
 
-    public WorkflowService(DataStore store, WorkflowOptions options)
+    private readonly EmailOptions _email;
+
+    public WorkflowService(DataStore store, WorkflowOptions options, EmailOptions email)
     {
         _store = store;
         _options = options;
+        _email = email;
     }
 
     public decimal ManagerLimit => _options.ManagerLimit;
@@ -357,6 +360,22 @@ public class WorkflowService
         return $"Over {po.Currency} {_options.FinanceLimit:N0}{vat}, so the finance manager approves, then the director.";
     }
 
+    // The same reason, about the current step only (never mentions earlier approvers). Used when approvals are hidden.
+    public string StepReason(PurchaseOrder po)
+    {
+        var amount = RoutingAmount(po);
+        var vat = _options.LimitsIncludeVat ? " incl. VAT" : "";
+        var stage = po.Stage == Stage.ReturnedToRequester ? po.SentBackFrom ?? FirstStage(po) : po.Stage;
+        return stage switch
+        {
+            Stage.ManagerReview => $"Up to {po.Currency} {_options.ManagerLimit:N0}{vat}, so the {StepName(Stage.ManagerReview, po.Department)} approves.",
+            Stage.FinanceReview when amount > _options.FinanceLimit => $"Over {po.Currency} {_options.FinanceLimit:N0}{vat}: the finance manager approves, then the director.",
+            Stage.FinanceReview => $"Over {po.Currency} {_options.ManagerLimit:N0}{vat}, so the finance manager approves.",
+            Stage.DirectorReview => $"Over {po.Currency} {_options.FinanceLimit:N0}{vat}, so the director gives the final approval.",
+            _ => ""
+        };
+    }
+
     // The first approver, picked by the amount.
     public Stage FirstStage(PurchaseOrder po) => RoutingAmount(po) <= _options.ManagerLimit ? Stage.ManagerReview : Stage.FinanceReview;
 
@@ -470,13 +489,19 @@ public class WorkflowService
     }
 
     // Subject: "Customer - Process - what it is - timestamp". Every email has its own.
-    private void Notify(AppData d, int toUserId, string to, PurchaseOrder po, string what, string body) =>
+    // With email sending on, the message is queued (Pending) and the EmailDispatcher sends it; otherwise it is only stored.
+    // Every email ends with a direct link to the order when Email:PublicUrl is set.
+    private void Notify(AppData d, int toUserId, string? to, PurchaseOrder po, string what, string body)
+    {
+        var link = _email.Link($"/Orders/{po.Id}");
         d.Notifications.Add(new Notification
         {
-            Id = d.NextNotificationId++, ToUserId = toUserId, To = to,
+            Id = d.NextNotificationId++, ToUserId = toUserId, To = to ?? "",
             Subject = $"{_options.CustomerName} - {_options.ProcessName} - {po.Number} {what} - {DateTime.Now:yyyy-MM-dd HH:mm}",
-            Body = body
+            Body = body + (link == null ? "" : $"\n\nOpen {po.Number}: {link}") + "\n\nThis is an automatic message from " + _options.ProcessName + ".",
+            Status = _email.Enabled && !string.IsNullOrWhiteSpace(to) ? MailStatus.Pending : MailStatus.Stored
         });
+    }
 
     private static void RememberSupplier(AppData d, string supplier)
     {

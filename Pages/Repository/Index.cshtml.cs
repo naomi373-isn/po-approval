@@ -49,7 +49,8 @@ public class IndexModel : PageModel
         Docs = visible.Where(o => WorkflowService.FolderOf(o) == Folder)
             .Select(o =>
             {
-                var last = o.History.LastOrDefault();
+                // While in approval, non-requesters don't see who decided last (approval privacy): show the requester's last step.
+                var last = o.HidesApprovalsFrom(me) ? o.History.LastOrDefault(h => h.UserId == o.RequesterId) : o.History.LastOrDefault();
                 return new Doc(o.Id, o.Number, string.IsNullOrWhiteSpace(o.SupplierName) ? "—" : o.SupplierName, o.Department, o.RequesterName,
                     o.TotalText, o.CreatedAt, last?.At ?? o.CreatedAt, last?.UserName ?? o.RequesterName,
                     o.History.Any(h => h.Outcome == Outcome.AdminEdited));

@@ -58,7 +58,7 @@ public class EditModel : PageModel
         {
             // Filled in from the account, like Laserfiche's current-user variables. The requester can change them.
             Input.RequesterName = Me.Name;
-            Input.RequesterEmail = Me.Email;
+            Input.RequesterEmail = Me.Email ?? "";
         }
         LoadForm();
         EnsureOneLine();

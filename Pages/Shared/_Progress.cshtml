@@ -1,21 +1,40 @@
 @model PoApproval.Models.PurchaseOrder
 @inject WorkflowService Workflow
-@* The route as a stepper: Submitted → approver(s) picked by the amount → Approved. *@
+@*
+    The route as a stepper: Submitted → approver(s) picked by the amount → Approved.
+    With approvals hidden (an order in progress, seen by anyone but the requester), earlier approval steps are left out,
+    so the stepper shows only: Submitted → where it is now → what is still to come.
+*@
 @{
+    var hide = ViewData["HideApprovals"] is true;
     var route = Workflow.Route(Model);
-    var steps = new List<(Stage? Stage, string Label)> { (null, "Submitted") };
-    steps.AddRange(route.Select(r => ((Stage?)r.Stage, r.Label)));
-    steps.Add((Stage.Approved, Model.Stage == Stage.Withdrawn ? "Withdrawn" : "Approved"));
-
     var returned = Model.Stage == Stage.ReturnedToRequester;
     var at = returned ? Model.SentBackFrom ?? route[0].Stage : Model.Stage;
-    var current = Model.Stage == Stage.Withdrawn ? steps.Count - 1 : steps.FindIndex(s => s.Stage == at);
+
+    var shown = route.ToList();
+    if (hide && !returned)
+    {
+        var from = shown.FindIndex(r => r.Stage == at);
+        if (from > 0) shown = shown.Skip(from).ToList();
+    }
+
+    var steps = new List<(Stage? Stage, string Label)> { (null, "Submitted") };
+    if (hide && returned)
+        steps.Add((Stage.ReturnedToRequester, "With requester"));
+    else
+        steps.AddRange(shown.Select(r => ((Stage?)r.Stage, r.Label)));
+    steps.Add((Stage.Approved, Model.Stage == Stage.Withdrawn ? "Withdrawn" : "Approved"));
+
+    var current = Model.Stage == Stage.Withdrawn ? steps.Count - 1
+                : hide && returned ? 1
+                : steps.FindIndex(s => s.Stage == at);
 }
 <ol class="stepper">
     @for (var i = 0; i < steps.Count; i++)
     {
         var css = Model.Stage == Stage.Approved || i < current ? "done"
                 : i == current ? (returned || Model.Stage == Stage.Withdrawn ? "bad" : "now") : "";
-        <li class="@css"><span class="sd">@(css == "done" ? "✓" : css == "bad" ? "!" : (i + 1).ToString())</span>@(css == "bad" && returned ? "Rejected" : steps[i].Label)</li>
+        var label = css == "bad" && returned && !hide ? "Rejected" : steps[i].Label;
+        <li class="@css"><span class="sd">@(css == "done" ? "✓" : css == "bad" ? "!" : (i + 1).ToString())</span>@label</li>
     }
 </ol>

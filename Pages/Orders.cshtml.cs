@@ -38,6 +38,10 @@ public class OrdersModel : PageModel
     public string? Query { get; private set; }
     public string? Dept { get; private set; }
     public List<OrderRow> Rows { get; private set; } = new();
+    public int TotalRows { get; private set; }                       // the list shows the newest PageSize; "Show more" adds more
+    public int Shown { get; private set; }
+    public const int PageSize = 100;
+    [BindProperty(SupportsGet = true, Name = "n")] public int? Take { get; set; }
     public Dictionary<string, int> Counts { get; private set; } = new();
 
     // ----- The selected order -----
@@ -59,6 +63,7 @@ public class OrdersModel : PageModel
     public bool CanReview => IsMine && Order!.IsWithReviewer;
     public bool CanFix => IsMine && Order!.Stage == Stage.ReturnedToRequester;
     public bool IsRequester => Order != null && Order.RequesterId == Me.Id;
+    public bool HideApprovals => Order != null && Order.HidesApprovalsFrom(Me);   // earlier approvals only in History
     public decimal ManagerLimit => _workflow.ManagerLimit;
     public decimal FinanceLimit => _workflow.FinanceLimit;
     public bool LimitsIncludeVat => _workflow.LimitsIncludeVat;
@@ -172,7 +177,10 @@ public class OrdersModel : PageModel
 
         Counts = Filters.ToDictionary(x => x.Key, x => searched.Count(r => Matches(r.o, x.Key)));
         Filter = Filters.Any(x => x.Key == f) ? f! : Counts["action"] > 0 ? "action" : "all";
-        Rows = searched.Where(r => Matches(r.o, Filter)).Select(r => r.row).ToList();
+        var matching = searched.Where(r => Matches(r.o, Filter)).Select(r => r.row).ToList();
+        TotalRows = matching.Count;
+        Shown = Math.Clamp(Take ?? PageSize, PageSize, Math.Max(PageSize, TotalRows));
+        Rows = matching.Take(Shown).ToList();
 
         if (id is int poId) LoadOrder(poId);
     }
@@ -203,7 +211,7 @@ public class OrdersModel : PageModel
             RoleHolders(d, po)));
         StepName = _workflow.StepName(po);
         NextStepName = po.IsWithReviewer ? _workflow.NextStepName(po) : "";
-        RouteReason = _workflow.RouteReason(po);
+        RouteReason = po.HidesApprovalsFrom(me) ? _workflow.StepReason(po) : _workflow.RouteReason(po);
         Route = _workflow.Route(po);
     }
 

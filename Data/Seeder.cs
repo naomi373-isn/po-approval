@@ -28,6 +28,7 @@ public static class Seeder
         await using (var db = await factory.CreateDbContextAsync())
         {
             await db.Database.EnsureCreatedAsync();   // creates po.db and all tables the first time
+            SchemaUpgrader.Run(db, services.GetRequiredService<ILoggerFactory>().CreateLogger("Database"));   // upgrades an older po.db
             if (!await db.Meta.AnyAsync())
             {
                 db.Meta.Add(new AppMeta());

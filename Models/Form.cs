@@ -184,7 +184,7 @@ public static class FormRules
             {
                 var name = string.IsNullOrWhiteSpace(fd.Label) ? "(no name)" : fd.Label;
                 if (!KeyPattern.IsMatch(fd.Key ?? "")) p.Add($"Field “{name}” has an invalid id.");
-                else if (!keys.Add(fd.Key)) p.Add($"Two fields share the id “{fd.Key}”.");
+                else if (!keys.Add(fd.Key!)) p.Add($"Two fields share the id “{fd.Key}”.");
                 if (string.IsNullOrWhiteSpace(fd.Label)) p.Add("Every field needs a name.");
                 if (fd.Label?.Length > 80) p.Add($"Field name “{fd.Label[..30]}…” is too long (80 characters at most).");
                 if (fd.Type == FieldType.Currency)

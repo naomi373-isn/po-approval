@@ -21,6 +21,17 @@ The total **including VAT** picks the approver:
 
 The limits and VAT are set in `appsettings.json` under `Workflow`: `ManagerLimit`, `FinanceLimit`, `VatRate`, `LimitsIncludeVat`, and `CustomerName` / `ProcessName` for the email subjects.
 
+## Approval privacy
+
+While an order is **in progress**, an approver never sees what the approvers before them decided. The next approver judges the order on its own merits.
+
+- **Hidden from the next approver** (and from anyone else except the requester): earlier approvers' names, signatures and times in the **Sign-off** block; their steps in the **progress bar** (the director sees *Submitted → Director → Approved*); the reason line (it says only why it is with *them*); earlier sign-offs on the **print copy**; and who changed it last in the **Repository**.
+- **Still visible:** everything in the **History** tab (and in the Audit log for admins).
+- **The requester** always sees the full progress.
+- **Once the order is approved or withdrawn**, everyone who can open it sees the full sign-off.
+
+The rule lives in one place: `PurchaseOrder.HidesApprovalsFrom(viewer)` in `Models/Models.cs`.
+
 ## Money
 
 - Each line is quantity × unit price. The subtotal of the lines gets **15% VAT**, giving the **total incl. VAT**. Every amount is rounded to **two decimals**.
@@ -69,7 +80,7 @@ Every form is stored in a folder by where it is: **Awaiting response**, **Reject
 
 ## Emails
 
-Emails are simulated: each person sees only their own on **My emails**. Every email has its own subject in the form **Customer – Process – what it is – timestamp**, for example `ISN - PO Approval - PO-0003 needs your approval - 2026-12-23 14:05`.
+With email sending **off** (the default), emails are kept in the app: each person sees their own on **My emails**. With it **on**, they are really sent (see *Going live*), every email ends with a link to the order, and failed emails are tried again after 1, 5, 15 and 60 minutes. **Admin › Emails** shows every email with its status (*Waiting, Sent, Retrying, Failed, In app only*) and the error; a failed one can be sent again. Every email has its own subject in the form **Customer – Process – what it is – timestamp**, for example `ISN - PO Approval - PO-0003 needs your approval - 2026-12-23 14:05`.
 
 **Who can see what:** each person only sees a purchase order once it has been sent to them. A department manager only sees their own department's orders. The finance manager and the director only see an order when it reaches their step, and after that, the ones they worked on. Admins can look at every order, read only.
 
@@ -211,10 +222,57 @@ Or run the automatic test (checks: the flow, rejections and resubmits, VAT, sign
 
 ---
 
-## Next steps to make it production-ready
-- **Database server:** to move from SQLite to SQL Server, swap `UseSqlite` for `UseSqlServer` in `Program.cs` and change the connection string. The rules stay the same.
-- **Migrations:** replace `EnsureCreated` with EF Core migrations before going live.
-- **Company sign-in:** to use your Microsoft 365 accounts, swap the cookie sign-in for Microsoft Entra ID. The `Permissions` rules stay the same.
-- **Real emails:** send the `Notification` records through SMTP or Microsoft Graph.
-- **PDF copy:** save the printable copy as a PDF file on approval, next to the text file.
-- **Teams:** let several people share a role (for example two finance managers) and assign to whoever is free.
+## Going live (production)
+
+### What is already built in
+| Area | What it does |
+|---|---|
+| Sign-in | ASP.NET Core Identity: hashed passwords, 10+ characters with mixed types, lockout after 5 wrong tries, sessions end when an admin changes someone's role or password |
+| Password guessing | at most 10 sign-in attempts a minute from one address (on top of the lockout) |
+| Browser protection | Content-Security-Policy, no framing, nosniff, strict referrer, HSTS + https redirect outside Development, cookies https-only |
+| Sign-in keys | kept in `App_Data/keys`, so people stay signed in across restarts and updates |
+| Errors | friendly 404 / 403 / 429 / error pages; details go to the log with a reference number, never to the screen |
+| Database | SQLite in WAL mode (several people at once), automatic upgrades of older databases (`Data/SchemaUpgrader.cs`) |
+| Backups | a copy every night at 01:00, last 14 kept, **Admin › Backups** to back up now or download |
+| Email | real SMTP sending with retries, status per email (**Admin › Emails**) |
+| Monitoring | `GET /healthz` returns *Healthy* when the database answers |
+| Big lists | the orders list shows the newest 100 with **Show more** |
+
+### Settings (appsettings.Production.json)
+`appsettings.Production.json` is a template. Change the example values:
+- `AllowedHosts`: your site's host name, e.g. `po.isn.co.za`.
+- `ReverseProxy`: `true` when IIS, nginx, Azure App Service or a load balancer sits in front.
+- `Email`: your SMTP server, `From` address and `PublicUrl` (the site's address, used for links in emails).
+- **Never put the email password in a file.** Set it as an environment variable: `Email__Password=...` (two underscores).
+- `Backup`: `Hour`, `Keep`, or `Enabled: false` if your server already backs up `App_Data`.
+
+On the first run in Production **no demo accounts are made**. One admin is created, `admin@po.local`, and its one-time password is printed in the console/log. Sign in, change it, then create the real users in **Admin › Users**.
+
+### Option A: Docker
+```
+docker build -t po-approval .
+docker run -d -p 8080:8080 -v po-data:/app/App_Data -e Email__Password=... --name po-approval po-approval
+```
+Put https in front (nginx, Caddy, Azure, IIS). All data lives in the `po-data` volume.
+
+### Option B: a Windows server with IIS
+1. Install the **.NET 8 Hosting Bundle** on the server.
+2. `dotnet publish -c Release -o C:\inetpub\po-approval`
+3. In IIS, add a site pointing to that folder (app pool: *No Managed Code*), with an https binding.
+4. Give the app pool user **modify** rights on the `App_Data` folder.
+5. Set `ASPNETCORE_ENVIRONMENT=Production` and `Email__Password` in the site's environment variables.
+
+### Before go-live checklist
+- [ ] `ASPNETCORE_ENVIRONMENT=Production` (no demo accounts, real error pages, https only)
+- [ ] https certificate on the site
+- [ ] `AllowedHosts`, `PublicUrl`, SMTP settings filled in; password as an environment variable
+- [ ] first admin signed in and password changed; real users created; demo database **not** copied over
+- [ ] a test order sent through all three routes (≤5,000; ≤50,000; >50,000), emails received
+- [ ] **Admin › Backups → Back up now** works, and backups are copied off the server
+- [ ] an uptime monitor on `/healthz`
+
+## Later improvements
+- **Database server:** for many users, move from SQLite to SQL Server: swap `UseSqlite` for `UseSqlServer` in `Program.cs` and change the connection string. The rules stay the same.
+- **Company sign-in:** use your Microsoft 365 accounts (Microsoft Entra ID) instead of app passwords. The `Permissions` rules stay the same.
+- **PDF copy:** save the printable copy as a PDF on approval, next to the text file.
+- **Teams:** let several people share a role (e.g. two finance managers).

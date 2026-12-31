@@ -13,6 +13,7 @@ public class PrintModel : PageModel
     private readonly DataStore _store;
     private readonly CurrentUser _current;
     public PurchaseOrder Order { get; private set; } = null!;
+    public bool HideApprovals { get; private set; }
 
     public PrintModel(DataStore store, CurrentUser current)
     {
@@ -28,6 +29,7 @@ public class PrintModel : PageModel
         if (po == null) return NotFound();
         if (!po.CanBeSeenBy(me) && !Permissions.CanAdminister(me)) return Forbid();
         Order = po;
+        HideApprovals = po.HidesApprovalsFrom(me);
         return Page();
     }
 }

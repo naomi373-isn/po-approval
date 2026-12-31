@@ -1,0 +1,68 @@
+@page
+@model PoApproval.Pages.Admin.EmailsModel
+@{
+    ViewData["Title"] = "Emails";
+    string Tone(MailStatus s) => s switch { MailStatus.Sent => "ok", MailStatus.Failed => "bad", MailStatus.Pending => "warn", _ => "grey" };
+    string Label(Notification n) => n.Status switch
+    {
+        MailStatus.Stored => "In app only",
+        MailStatus.Pending => n.Attempts > 0 ? $"Retrying ({n.Attempts}/{Model.Email.MaxAttempts})" : "Waiting",
+        _ => n.Status.ToString()
+    };
+}
+<div class="page-head"><h1>Admin</h1></div>
+<partial name="_AdminNav" />
+
+<div class="panel mb-3">
+    <div class="panel-body small">
+        @if (!Model.Email.Enabled)
+        {
+            <b>Email sending is off.</b> <span class="muted">Emails are kept in the app (each person’s “My emails”). Turn it on in appsettings.json → Email (see the build guide).</span>
+        }
+        else if (Model.Email.Problem() is { } p)
+        {
+            <b class="text-danger">Email sending is on but not set up: @p.</b>
+        }
+        else
+        {
+            <b>Email sending is on</b> <span class="muted">via @Model.Email.Host:@Model.Email.Port, from @Model.Email.From. Failed emails are tried again after 1, 5, 15 and 60 minutes.</span>
+        }
+    </div>
+</div>
+
+<div class="chips mb-2">
+    @foreach (var (key, label) in new[] { ("all", "All"), ("pending", "Waiting"), ("sent", "Sent"), ("failed", "Failed"), ("stored", "In app only") })
+    {
+        <a class="chip @(Model.Show == key ? "on" : "")" href="?show=@key">@label <span>@Model.Counts[key]</span></a>
+    }
+</div>
+
+<div class="panel">
+    @if (Model.Mails.Count == 0) { <div class="empty">No emails here.</div> }
+    else
+    {
+        <table class="repo-table">
+            <thead><tr><th>When</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var m in Model.Mails)
+            {
+                <tr>
+                    <td class="muted small nowrap">@m.At.ToString("d MMM, HH:mm")</td>
+                    <td>@m.To</td>
+                    <td>@m.Subject</td>
+                    <td class="nowrap"><span class="o-st tone-@Tone(m.Status)">@Label(m)</span>
+                        @if (m.Status == MailStatus.Sent && m.SentAt is DateTime s) { <span class="muted small">· @s.ToString("HH:mm")</span> }
+                        @if (m.LastError != null) { <div class="muted small" title="@m.LastError">@(m.LastError.Length > 60 ? m.LastError[..60] + "…" : m.LastError)</div> }
+                    </td>
+                    <td class="r">
+                        @if (m.Status == MailStatus.Failed)
+                        {
+                            <form method="post" asp-page-handler="Retry" asp-route-id="@m.Id"><button class="btn btn-sm btn-outline-primary">Send again</button></form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

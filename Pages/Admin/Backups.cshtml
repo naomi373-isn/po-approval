@@ -1,0 +1,38 @@
+@page
+@model PoApproval.Pages.Admin.BackupsModel
+@{ ViewData["Title"] = "Backups"; }
+<div class="page-head"><h1>Admin</h1></div>
+<partial name="_AdminNav" />
+
+<div class="panel mb-3">
+    <div class="panel-body small d-flex justify-content-between align-items-center gap-3">
+        <span>
+            @if (Model.Options.Enabled) { <span>A copy of the database is made every night at @Model.Options.Hour.ToString("00"):00. The last @Model.Options.Keep are kept.</span> }
+            else { <b>Nightly backups are off.</b> }
+            <span class="muted">Copy them off this server too (e.g. to OneDrive or another disk).</span>
+        </span>
+        <form method="post" asp-page-handler="Now"><button class="btn btn-primary btn-sm">Back up now</button></form>
+    </div>
+</div>
+
+<div class="panel">
+    @if (Model.Files.Count == 0) { <div class="empty">No backups yet.</div> }
+    else
+    {
+        <table class="repo-table">
+            <thead><tr><th>File</th><th>Made</th><th class="r">Size</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var f in Model.Files)
+            {
+                <tr>
+                    <td>@f.Name</td>
+                    <td class="muted">@f.At.ToString("d MMM yyyy, HH:mm")</td>
+                    <td class="r">@((f.Bytes / 1024.0).ToString("N0")) KB</td>
+                    <td class="r"><a class="btn btn-sm btn-light" asp-page-handler="Download" asp-route-name="@f.Name">Download</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <p class="muted small m-0 px-2 py-2">To restore: stop the app, replace App_Data/po.db with a backup file (renamed to po.db), and start the app again.</p>
+    }
+</div>

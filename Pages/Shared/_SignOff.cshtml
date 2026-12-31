@@ -1,13 +1,16 @@
 @model PoApproval.Models.PurchaseOrder
 @inject WorkflowService Workflow
 @*
-    Who signed what, and when: the requester, then each decision that still counts.
-    Steps still to come are shown as "Waiting", so everyone can see how far it has gone.
+    Who signed what, and when: the requester, then each decision that still counts, then the steps to come.
+    With approvals hidden (order in progress, viewer is not the requester): only the requester's signature and the
+    steps from the current one onwards. Earlier approvals are in the History tab.
 *@
 @{
-    var signOffs = Model.SignOffs();
+    var hide = ViewData["HideApprovals"] is true;
+    var signOffs = hide ? new List<HistoryEntry>() : Model.SignOffs();
     var route = Workflow.Route(Model);
-    var done = signOffs.Select(s => s.Stage).ToHashSet();
+    var done = Model.SignOffs().Select(s => s.Stage).ToHashSet();
+    var upcoming = route.Where(r => !done.Contains(r.Stage)).ToList();
 }
 <div class="signoff">
     <div class="kv-title">Sign-off</div>
@@ -29,7 +32,7 @@
         }
         @if (!Model.IsFinished)
         {
-            foreach (var r in route.Where(r => !done.Contains(r.Stage)))
+            foreach (var r in upcoming)
             {
                 <div class="so-card waiting">
                     <div class="so-role">@r.Label</div>
@@ -39,4 +42,5 @@
             }
         }
     </div>
+    @if (hide && done.Count > 0) { <div class="muted small so-note">Earlier decisions are in the History tab.</div> }
 </div>

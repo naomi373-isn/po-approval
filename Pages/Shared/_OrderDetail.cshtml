@@ -6,6 +6,7 @@
 @{
     var po = Model.Order!;
     ViewData["Annotate"] = Model.CanReview;
+    ViewData["HideApprovals"] = Model.HideApprovals;
     var earlier = po.OpenIssues;
     var correction = Model.LastCorrection;
     var lastReject = po.History.LastOrDefault(h => h.Outcome == Outcome.Rejected);
@@ -23,7 +24,7 @@
     </div>
 </header>
 
-<partial name="_Progress" model="po" />
+<partial name="_Progress" model="po" view-data="ViewData" />
 
 @* Where it is, and why. *@
 <div class="why">
@@ -77,7 +78,7 @@
     }
 
     <partial name="_PoSections" model="po" />
-    <partial name="_SignOff" model="po" />
+    <partial name="_SignOff" model="po" view-data="ViewData" />
 
     @* ---------- What happens next, below the order ---------- *@
     @if (Model.CanReview)

@@ -44,6 +44,10 @@
                     <span class="o-st tone-@r.StatusTone">@r.Status</span>
                 </a>
             }
+            @if (Model.TotalRows > Model.Rows.Count)
+            {
+                <a class="o-more" href="@(Model.ListUrl(null, Model.Order?.Id))&n=@(Model.Shown + PoApproval.Pages.OrdersModel.PageSize)">Show more (@(Model.TotalRows - Model.Rows.Count) left)</a>
+            }
         </div>
     </aside>
 

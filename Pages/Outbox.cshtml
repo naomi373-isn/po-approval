@@ -1,6 +1,7 @@
 @page
 @inject PoApproval.Data.DataStore Store
 @inject CurrentUser Current
+@inject PoApproval.Services.EmailOptions Email
 @{
     ViewData["Title"] = "My emails";
     var me = Current.User;
@@ -11,7 +12,7 @@
 }
 <div class="page-head">
     <h1>My emails</h1>
-    <p>In this demo, emails aren’t really sent. The ones that would have gone to you are shown here.</p>
+    <p>@(Email.Enabled ? "A copy of every email sent to you." : "Email sending is off, so the emails meant for you are kept here.")</p>
 </div>
 
 @if (mails.Count == 0)

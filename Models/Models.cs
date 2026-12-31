@@ -312,6 +312,11 @@ public class PurchaseOrder
     public List<HistoryEntry> SignOffs() =>
         History.Where(h => h.Outcome == Outcome.Approved && h.Revision >= ApprovalsFromRevision).ToList();
 
+    // Approval privacy: while an order is still in progress, earlier approvals (who approved, when, signatures)
+    // are hidden from everyone except the requester. The next approver decides on the order itself, not on who
+    // already said yes. They are always in the History tab, and shown in full once the order is finished.
+    public bool HidesApprovalsFrom(User? viewer) => !IsFinished && (viewer == null || viewer.Id != RequesterId);
+
     // Who may open this purchase order: the requester, the person it is with now,
     // and anyone who has already worked on it. Nobody else.
     public bool CanBeSeenBy(User user) =>
@@ -319,6 +324,14 @@ public class PurchaseOrder
 }
 
 // A simulated email. Each person sees only their own.
+public enum MailStatus
+{
+    Stored = 0,    // kept in the app only ("My emails"): email sending is off, or it was made before sending was on
+    Pending = 1,   // waiting to be sent (or to be tried again)
+    Sent = 2,
+    Failed = 3     // gave up after several tries; see LastError
+}
+
 public class Notification
 {
     public int Id { get; set; }
@@ -327,6 +340,13 @@ public class Notification
     public string Subject { get; set; } = "";
     public string Body { get; set; } = "";
     public DateTime At { get; set; } = DateTime.Now;
+
+    // Delivery (email sending, see Services/EmailDispatcher.cs)
+    public MailStatus Status { get; set; } = MailStatus.Stored;
+    public int Attempts { get; set; }
+    public DateTime? NextAttemptAt { get; set; }
+    public DateTime? SentAt { get; set; }
+    public string? LastError { get; set; }
 }
 
 public class AppData

@@ -19,3 +19,4 @@ h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: #
 .hist { padding-left: 18px; color: #3a4066; }
 footer { margin-top: 28px; color: #9aa0b8; font-size: 11px; }
 @media print { .no-print { display: none; } body { margin: 0; } }
+.note { font-size: 11px; color: #6b7280; margin: 6px 0 0; }
