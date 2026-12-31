@@ -198,13 +198,18 @@
             h('input', { class: 'form-control', value: f.help || '', maxlength: 200, oninput: e => upd('help', e.target.value) }));
     }
 
+    // One compact "+ Add a field" drop-down per section (instead of a row of buttons).
     function addFieldMenu(sec) {
         const wrap = h('div', { class: 'b-add' });
-        wrap.append(h('span', { class: 'muted small me-1' }, 'Add a field:'));
-        ADDABLE.forEach(type => wrap.append(h('button', { type: 'button', class: 'btn btn-sm btn-light', onclick: () => {
+        const pick = h('select', { class: 'form-select form-select-sm b-add-select', 'aria-label': 'Add a field to this section', onchange: e => {
+            const type = e.target.value;
+            if (!type) return;
             const f = { key: newKey('f_'), label: 'New ' + TYPES[type].text.split(' (')[0].toLowerCase(), type, required: true, options: TYPES[type].options ? ['Option 1', 'Option 2'] : [] };
             sec.fields.push(f); open = f.key; changed();
-        } }, '+ ' + TYPES[type].text.split(' (')[0])));
+        } });
+        pick.append(h('option', { value: '' }, '+ Add a field…'));
+        ADDABLE.forEach(type => pick.append(h('option', { value: type }, TYPES[type].text.split(' (')[0])));
+        wrap.append(pick);
         return wrap;
     }
 

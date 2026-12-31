@@ -1,5 +1,6 @@
 @page "{id:int?}"
 @model PoApproval.Pages.OrdersModel
+@inject WorkflowService Workflow
 @{
     ViewData["Title"] = Model.Order?.Number ?? "Purchase orders";
     ViewData["Wide"] = true;
@@ -57,7 +58,33 @@
         }
         else if (Model.Order == null)
         {
-            <div class="d-empty"><h2>Select an order</h2></div>
+            @* Nothing selected: an overview with counts that open the matching list. *@
+            var first = Model.Me.Name.Split(' ')[0];
+            <div class="ov">
+                <div class="ov-head">
+                    <div>
+                        <h2>Hello, @first</h2>
+                        <p>Choose an order on the left, or start a new one.</p>
+                    </div>
+                    <a class="btn btn-primary" href="/Requests/Edit">＋ New order</a>
+                </div>
+                <div class="ov-tiles">
+                    @foreach (var (key, label, hint, tone) in new[] {
+                        ("action", "To do", "waiting for you", "warn"),
+                        ("pending", "Waiting for approval", "in progress", "info"),
+                        ("returned", "Returned for changes", "to fix or withdraw", "bad"),
+                        ("approved", "Approved", "finished", "ok") })
+                    {
+                        <a class="ov-tile tone-@tone" href="@Model.ListUrl(key)"><b>@Model.Counts[key]</b><span>@label</span><small>@hint</small></a>
+                    }
+                </div>
+                <div class="ov-route">
+                    <div class="ov-route-h">Who approves</div>
+                    <div class="ov-route-row"><span>Up to @Workflow.ManagerLimit.ToString("N0") incl. VAT</span><b>Department manager</b></div>
+                    <div class="ov-route-row"><span>@((Workflow.ManagerLimit + 1).ToString("N0")) – @Workflow.FinanceLimit.ToString("N0")</span><b>Finance manager</b></div>
+                    <div class="ov-route-row"><span>Over @Workflow.FinanceLimit.ToString("N0")</span><b>Finance manager, then director</b></div>
+                </div>
+            </div>
         }
         else
         {

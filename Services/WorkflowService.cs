@@ -150,7 +150,8 @@ public class WorkflowService
             var outcome = action == ReviewAction.Approve ? Outcome.Approved : Outcome.Rejected;
             AddHistory(po, reviewer, outcome, step, newIssues, comment, log,
                 signature: action == ReviewAction.Approve ? signature : null, role: reviewer.RoleText);
-            DataStore.Log(d, reviewer, $"{po.Number}: {outcome}", $"{step}{(comment == null ? "" : ". " + comment)}");
+            DataStore.Log(d, reviewer, $"{po.Number}: {(outcome == Outcome.Rejected ? "returned for changes" : "approved")}",
+                $"{step}{(newIssues.Count == 0 ? "" : ". " + string.Join("; ", newIssues.Select(n => $"{n.Label}: {n.Note}")))}{(comment == null ? "" : ". " + comment)}");
 
             if (action == ReviewAction.Reject)
             {

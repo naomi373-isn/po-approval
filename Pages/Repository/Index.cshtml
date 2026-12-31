@@ -44,7 +44,7 @@
                         <td>@doc.Department</td>
                         <td>@doc.Requester</td>
                         <td class="r">@doc.Amount</td>
-                        <td class="muted small">@doc.Changed.ToString("d MMM yyyy, HH:mm") · @doc.ChangedBy@if (doc.EditedByAdmin) { <span class="tag-edited" title="Changed by an admin at some point">edited</span> }</td>
+                        <td class="muted small" title="Last change by @doc.ChangedBy">@doc.Changed.ToString("d MMM, HH:mm")@if (doc.EditedByAdmin) { <span class="tag-edited" title="Changed by an admin at some point">edited</span> }</td>
                         <td class="r nowrap">
                             <a class="btn btn-sm btn-light" href="/Orders/@doc.Id?f=all">Open</a>
                             @if (Model.IsAdmin) { <a class="btn btn-sm btn-outline-primary" href="/Requests/Edit/@doc.Id?admin=true">Edit</a> }

@@ -1,7 +1,7 @@
 @page
 @model PoApproval.Pages.Admin.BackupsModel
 @{ ViewData["Title"] = "Backups"; }
-<div class="page-head"><h1>Admin</h1></div>
+<div class="page-head"><h1>Backups</h1><p>Copies of the database, made every night and whenever you choose.</p></div>
 <partial name="_AdminNav" />
 
 <div class="panel mb-3">
@@ -33,6 +33,6 @@
             }
             </tbody>
         </table>
-        <p class="muted small m-0 px-2 py-2">To restore: stop the app, replace App_Data/po.db with a backup file (renamed to po.db), and start the app again.</p>
+        <p class="muted small m-0 backup-note">To restore: stop the app, replace App_Data/po.db with a backup file (renamed to po.db), and start the app again.</p>
     }
 </div>

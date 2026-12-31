@@ -53,6 +53,13 @@ Later approvers don't have to check corrections that were already resolved. Ever
 - **Request form:** one narrow column (720px). Each item line shows **Excl. VAT** and **Incl. VAT**; under the items, the order's Excl. VAT and Incl. VAT totals (no VAT sum is shown). The approver and **Submit** sit at the bottom of the form.
 - **Signatures:** a small box; clicking it opens a popup to **Draw** (mouse, finger, pen) or **Type** your name (e.g. John Doe, drawn in a handwriting font), then **OK** or **Cancel**. Tick **Use as my default signature** and it is filled in automatically on every later form and approval (**Change** to sign differently; **Remove saved** in the popup forgets it). Approvers use the same popup.
 
+## Layout at a glance
+
+- **Menu (left):** a yellow **New order** button, then *Work* (Orders with your to-do count, Repository), *Personal* (My emails, My account) and *Manage* (Admin). The ‹ button collapses it to icons.
+- **Orders:** the list on the left (Show filter, department, search); on the right the selected order, or an **overview** with counts (To do, Waiting for approval, Returned for changes, Approved) that open the matching list, plus who approves what.
+- **Order:** number, stage, supplier and total at the top, with **Print** (and **Edit** for admins) under the total; the progress bar and why it is waiting; *Order* and *History* tabs; the review panel at the bottom.
+- **Every page** uses the same width, heading style, compact tables and teal buttons.
+
 ## One screen
 
 **Purchase orders** shows the list on the left and the selected order on the right:

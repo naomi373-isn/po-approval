@@ -118,7 +118,7 @@ def review(s, po, action, checks=None, notes=None, comment=None, sign=True):
 
 def open_issue_ids(s, po):
     _, html = s.get(f"/Orders/{po}")
-    return [int(x) for x in re.findall(r'name="checks\[(\d+)\]"', html)]
+    return list(dict.fromkeys(int(x) for x in re.findall(r'name="checks\[(\d+)\]"', html)))   # two radios per correction
 
 
 req, req2, ops, it, fin, director = (as_user(k) for k in ["requester", "requester2", "ops", "it", "fin", "director"])
@@ -186,7 +186,7 @@ check(f'value="{today}"' in html and html.index(">Date<") < html.index(">Departm
       "order: date (today), department, supplier, items; sign-off at the bottom")
 check('list="supplier-list"' in html and '<option value="Build It">' in html, "supplier has suggestions (still free text)")
 check('value="Test Requester"' in html, "name is filled in from the account")
-check('data-sigpad' in html and 'name="Input.Signature"' in html, "requester signs on a signature pad")
+check('data-sigfield' in html and 'name="Input.Signature"' in html, "requester signs in the signature popup")
 check('inputmode="numeric"' in html and 'inputmode="decimal"' in html, "quantity and price accept numbers only")
 _, html = submit(order("IT", "Old Co", 1, 100, date="2020-01-01"))
 check("be in the past" in html, "a past date is refused")
@@ -276,7 +276,7 @@ check(stage_of(req, po2)[0] == "ReturnedToRequester", "rejected -> back to the r
 _, mails = req.get("/Outbox")
 check("Use the Sandton branch" in mails and "returned for changes" in mails, "the requester is emailed what must change")
 _, v = req.get(f"/Orders/{po2}")
-check("Fix &amp; resubmit" in v and "Withdraw" in v, "requester can fix & resubmit, or withdraw")
+check("Make changes &amp; resubmit" in v and "Withdraw order" in v, "requester can make changes & resubmit, or withdraw")
 _, edit = req.get(f"/Requests/Edit/{po2}")
 check(edit.count("fgroup flagged") == 2 and "Use the Sandton branch" in edit, "requester sees the 2 flagged parts")
 check("/Orders/" in it.op.open(BASE + f"/Requests/Edit/{po2}").geturl(), "only the requester can edit")
@@ -297,7 +297,7 @@ check("Can’t approve" in html, "can't approve while a correction is 'still wro
 review(it, po2, "Approve", checks={ids[0]: "fixed", ids[1]: "fixed"})
 check(stage_of(req, po2)[0] == "Approved", "all fixed -> approved")
 _, hist = req.get(f"/Orders/{po2}")
-check("Rejected" in hist and "Resubmitted" in hist and "Fixed" in hist, "the history keeps the whole trail")
+check("Returned for changes" in hist and "Resubmitted" in hist and "Correct" in hist, "the history keeps the whole trail")
 
 print("--- Reject at the director: back to the requester, then back to the director ---")
 po9, _ = submit(order("Operations", "Big Co", 1, "60000"))   # 69,000

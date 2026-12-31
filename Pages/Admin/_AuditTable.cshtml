@@ -4,10 +4,10 @@
     <tbody>
         @foreach (var a in Model)
         {
-            var tone = a.Action.Contains("failed") || a.Action.Contains("locked") || a.Action.Contains("blocked") || a.Action.Contains("removed") || a.Action.Contains("deactivated") || a.Action.Contains("Rejected") || a.Action.Contains("rejected") ? "bad"
+            var tone = a.Action.Contains("failed") || a.Action.Contains("locked") || a.Action.Contains("blocked") || a.Action.Contains("removed") || a.Action.Contains("deactivated") || a.Action.Contains("Rejected") || a.Action.Contains("rejected") || a.Action.Contains("returned for changes") ? "bad"
                      : a.Action.Contains("Admin rights given") || a.Action.Contains("created") ? "warn" : "grey";
             <tr>
-                <td class="when">@a.At.ToString("d MMM yyyy")<small>@a.At.ToString("HH:mm:ss")</small></td>
+                <td class="nowrap muted">@a.At.ToString("d MMM yyyy, HH:mm")</td>
                 <td>@a.UserName</td>
                 <td><span class="status status-@tone">@a.Action</span></td>
                 <td>@a.Details</td>
