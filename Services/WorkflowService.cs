@@ -77,6 +77,7 @@ public class WorkflowService
     // ---------- 1. Submit ----------
     public PurchaseOrder Submit(User requester, PoInput input)
     {
+        if (!Permissions.CanCreateRequest(requester)) throw new WorkflowException("Only requesters can raise purchase orders.");
         return _store.Write(d =>
         {
             var form = d.LiveForm;                       // new orders always use the live form

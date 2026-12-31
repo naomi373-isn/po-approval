@@ -356,6 +356,23 @@ check(f">PO-{po7:04d}<" in html and f">PO-{po:04d}<" not in html, "'To do' shows
 _, html = req.get("/Requests/Edit")
 check('<option value="Big Co (Pty) Ltd">' in html, "a new supplier is suggested next time")
 
+print("--- Only requesters raise orders; approvers see only incoming ---")
+for name, s in (("operations manager", ops), ("finance manager", fin), ("director", director)):
+    _, html = s.get("/Requests/Edit")
+    check("Only requesters can raise purchase orders" in html and 'id="po-form"' not in html, f"the {name} cannot open the new order form")
+    check('class="sn-cta' not in html, f"the {name} has no New order button")
+    pid, html = submit(order("IT", "Not allowed", 1, "100"), who=s)
+    check(pid is None, f"the {name} cannot submit an order (server refuses)")
+_, html = req.get("/Orders")
+check('class="sn-cta' in html and "My orders" in html, "the requester has New order and 'My orders'")
+_, html = director.get("/Orders?f=all")
+check("Incoming" in html and f">PO-{po4:04d}<" not in html, "the director's list holds only incoming orders (not the approved one)")
+check(can_see(director, po4), "...but the director can still open it (from the Repository / History)")
+_, html = director.get("/Repository?folder=Approved")
+check(f"PO-{po4:04d}" in html, "approved orders are in the Repository")
+_, html = ops.get("/Orders?f=returned")
+check(all(f">{n}<" not in html for n in re.findall(r"PO-\d{4}", req.get("/Orders?f=returned")[1])), "returned orders are not in an approver's list")
+
 print("--- Admin: accounts ---")
 _, html = director.post("/Admin/Users?handler=Create", [("name", "Thandi Mokoena"), ("email", "thandi@po.demo"), ("role", "Requester")], token_from="/Admin/Users")
 temp = re.search(r'id="temp-code">([^<]+)<', html).group(1)

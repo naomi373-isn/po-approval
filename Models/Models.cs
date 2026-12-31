@@ -53,8 +53,11 @@ public static class Departments
 // One place for every "who can do what" rule. Pages and policies use these.
 public static class Permissions
 {
-    // Everyone who can sign in may raise a purchase order and see their own requests.
-    public static bool CanCreateRequest(User u) => u.IsActive;
+    // Only requesters raise purchase orders. Managers, the finance manager and the director approve; they never request.
+    public static bool CanCreateRequest(User u) => u.IsActive && u.Role == Role.Requester;
+
+    // Approvers' order list shows only what is waiting for them; everything else is in the Repository and History.
+    public static bool IsApprover(User u) => u.Role != Role.Requester;
 
     // May propose a change to the form settings (e.g. add a currency).
 
@@ -72,9 +75,13 @@ public static class Permissions
     // The plain-English list shown on "My account" and in Admin > Roles & permissions.
     public static List<string> Describe(User u)
     {
-        var list = new List<string> { "Raise purchase orders and follow your own requests", "Fix your own requests when they are sent back" };
+        var list = new List<string>();
         switch (u.Role)
         {
+            case Role.Requester:
+                list.Add("Raise purchase orders and follow your own requests");
+                list.Add("Make the requested changes and resubmit, or withdraw your own orders");
+                break;
             case Role.DepartmentManager:
                 list.Add($"Approve or reject {u.Department} orders up to 5,000");
                 break;
@@ -85,6 +92,10 @@ public static class Permissions
             case Role.Director:
                 list.Add("Approve or reject orders over 50,000, after finance");
                 break;
+        }
+        if (u.Role != Role.Requester)
+        {
+            list.Add("See the orders waiting for you; past orders are in the Repository");
         }
         if (u.HasAdminRights)
         {

@@ -65,3 +65,5 @@ When someone is suspended or removed, they are signed out at once, they lose any
 - **Admin limits:** nobody can remove their own admin rights or suspend or remove themselves, and there is always at least one admin.
 - **One holder per role:** each approving role has exactly one active holder. When it changes hands, open tasks move to the new holder. If nobody holds a role, the admin overview shows a warning.
 - **Audit log:** sign-ins, failed sign-ins, lockouts, account changes, suspensions and removals, admin changes, form versions and purchase order actions are all recorded in **Admin › Audit log**.
+
+> Only the two requester accounts can raise orders. The managers, finance manager and director only approve: they see their **Incoming** orders, and past orders in the **Repository**.

@@ -8,10 +8,21 @@
 <div class="split">
     <aside class="list-pane" aria-label="Purchase orders">
         <div class="lp-head">
-            <h1>Orders</h1>
+            @if (Model.Incoming)
+            {
+                <h1>Incoming <span class="lp-count">@Model.Counts["action"]</span></h1>
+                <p class="lp-sub">Orders waiting for your approval</p>
+            }
+            else
+            {
+                <h1>My orders</h1>
+            }
         </div>
         @* Filters, one under the other: show (grouped by category), department, search. *@
         <form method="get" class="lp-filters" action="/Orders">
+            @if (Model.Incoming) { <input type="hidden" name="f" value="action" /> }
+            else
+            {
             <select class="form-select" name="f" aria-label="Show" onchange="this.form.submit()">
                 @foreach (var group in OrdersModel.Filters.GroupBy(x => x.Group))
                 {
@@ -27,6 +38,7 @@
                     }
                 }
             </select>
+            }
             <select class="form-select" name="dept" aria-label="Department" onchange="this.form.submit()">
                 <option value="">All departments</option>
                 @foreach (var d in Departments.All) { <option selected="@(Model.Dept == d)">@d</option> }
@@ -34,7 +46,10 @@
             <input class="form-control" type="search" name="q" value="@Model.Query" placeholder="Search supplier or PO" aria-label="Search" />
         </form>
         <div class="o-list">
-            @if (Model.Rows.Count == 0) { <div class="empty">Nothing here</div> }
+            @if (Model.Rows.Count == 0)
+            {
+                <div class="empty">@(Model.Incoming ? "Nothing waiting for you." : "No orders here.")@if (Model.Incoming) { <br /><a href="/Repository">Past orders are in the Repository</a> }</div>
+            }
             @foreach (var r in Model.Rows)
             {
                 <a class="o-row @(Model.Order?.Id == r.Id ? "selected" : "") @(r.NeedsMe ? "needs" : "")" href="@Model.ListUrl(null, r.Id)">
@@ -64,18 +79,27 @@
                 <div class="ov-head">
                     <div>
                         <h2>Hello, @first</h2>
-                        <p>Choose an order on the left, or start a new one.</p>
+                        <p>@(Model.Incoming ? "Orders waiting for your approval are on the left. Past orders are in the Repository." : "Choose an order on the left, or start a new one.")</p>
                     </div>
-                    <a class="btn btn-primary" href="/Requests/Edit">＋ New order</a>
+                    @if (Model.CanRequest) { <a class="btn btn-primary" href="/Requests/Edit">＋ New order</a> }
+                    else { <a class="btn btn-outline-primary" href="/Repository">Open the Repository</a> }
                 </div>
-                <div class="ov-tiles">
-                    @foreach (var (key, label, hint, tone) in new[] {
-                        ("action", "To do", "waiting for you", "warn"),
-                        ("pending", "Waiting for approval", "in progress", "info"),
-                        ("returned", "Returned for changes", "to fix or withdraw", "bad"),
-                        ("approved", "Approved", "finished", "ok") })
+                <div class="ov-tiles @(Model.Incoming ? "two" : "")">
+                    @if (Model.Incoming)
                     {
-                        <a class="ov-tile tone-@tone" href="@Model.ListUrl(key)"><b>@Model.Counts[key]</b><span>@label</span><small>@hint</small></a>
+                        <a class="ov-tile tone-warn" href="@Model.ListUrl("action")"><b>@Model.Counts["action"]</b><span>Waiting for you</span><small>to approve or send back</small></a>
+                        <a class="ov-tile tone-info" href="/Repository"><b class="ov-arrow">→</b><span>Repository</span><small>approved, returned and withdrawn orders</small></a>
+                    }
+                    else
+                    {
+                        foreach (var (key, label, hint, tone) in new[] {
+                            ("action", "To do", "returned to you", "warn"),
+                            ("pending", "Waiting for approval", "in progress", "info"),
+                            ("returned", "Returned for changes", "to fix or withdraw", "bad"),
+                            ("approved", "Approved", "finished", "ok") })
+                        {
+                            <a class="ov-tile tone-@tone" href="@Model.ListUrl(key)"><b>@Model.Counts[key]</b><span>@label</span><small>@hint</small></a>
+                        }
                     }
                 </div>
                 <div class="ov-route">

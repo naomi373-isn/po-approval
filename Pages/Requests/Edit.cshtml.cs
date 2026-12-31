@@ -38,6 +38,7 @@ public class EditModel : PageModel
     public IActionResult OnGet(int? id)
     {
         if (Me == null) return RedirectToPage("/Login");
+        if (id == null && !Permissions.CanCreateRequest(Me)) return NotARequester();
         if (id is int poId)
         {
             var check = LoadExisting(poId);
@@ -68,6 +69,7 @@ public class EditModel : PageModel
     public IActionResult OnPost(int? id)
     {
         if (Me == null) return RedirectToPage("/Login");
+        if (id == null && !Permissions.CanCreateRequest(Me)) return NotARequester();
         Input.Answers = ReadAnswers();
         try
         {
@@ -119,6 +121,13 @@ public class EditModel : PageModel
             if (m.Success) result[m.Groups[1].Value] = values.Select(v => v ?? "").ToList();
         }
         return result;
+    }
+
+    // Managers, finance and the director approve orders; only requesters raise them.
+    private IActionResult NotARequester()
+    {
+        TempData["Message"] = "Only requesters can raise purchase orders.";
+        return RedirectToPage("/Orders");
     }
 
     private IActionResult? LoadExisting(int id)

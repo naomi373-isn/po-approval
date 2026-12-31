@@ -21,6 +21,13 @@ The total **including VAT** picks the approver:
 
 The limits and VAT are set in `appsettings.json` under `Workflow`: `ManagerLimit`, `FinanceLimit`, `VatRate`, `LimitsIncludeVat`, and `CustomerName` / `ProcessName` for the email subjects.
 
+## Who does what
+
+- **Only requesters raise purchase orders.** Department managers, the finance manager and the director approve; they have no New order button, and the server refuses a new order from them even if the page is opened directly (`Permissions.CanCreateRequest`).
+- **Requesters** see **My orders**: their own orders, with the Show filter (To do, Waiting for approval, Returned, Approved, Withdrawn, All).
+- **Approvers** see **Incoming**: only the orders waiting for their approval right now. Orders they approved, returned or that are finished are in the **Repository** and each order's **History** (`Permissions.IsApprover`).
+- **Admins** additionally have **Admin › All orders**.
+
 ## Approval privacy
 
 While an order is **in progress**, an approver never sees what the approvers before them decided. The next approver judges the order on its own merits.

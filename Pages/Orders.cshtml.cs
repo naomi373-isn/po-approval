@@ -35,6 +35,8 @@ public class OrdersModel : PageModel
     };
 
     public string Filter { get; private set; } = "all";
+    public bool Incoming { get; private set; }                 // approver: the list holds only orders waiting for them
+    public bool CanRequest => Permissions.CanCreateRequest(Me);
     public string? Query { get; private set; }
     public string? Dept { get; private set; }
     public List<OrderRow> Rows { get; private set; } = new();
@@ -156,8 +158,11 @@ public class OrdersModel : PageModel
         Query = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
         Dept = Departments.All.Contains(dept) ? dept : null;
 
+        // Approvers: only the orders waiting for them. Requesters: their own orders, by status.
+        // Everything else (approved, returned, withdrawn, other people's orders) is in the Repository and each order's History.
+        Incoming = Permissions.IsApprover(me);
         var all = _store.Read(d => d.Orders
-            .Where(o => o.CanBeSeenBy(me) || me.HasAdminRights)
+            .Where(o => Incoming ? o.AssigneeId == me.Id && o.IsWithReviewer : o.CanBeSeenBy(me))
             .OrderByDescending(o => o.Id)
             .Select(o => (o, row: ToRow(d, o, me)))
             .ToList());
@@ -176,7 +181,7 @@ public class OrdersModel : PageModel
             (Query == null || $"{x.o.Number} {x.o.SupplierName} {x.o.RequesterName}".Contains(Query, StringComparison.OrdinalIgnoreCase))).ToList();
 
         Counts = Filters.ToDictionary(x => x.Key, x => searched.Count(r => Matches(r.o, x.Key)));
-        Filter = Filters.Any(x => x.Key == f) ? f! : Counts["action"] > 0 ? "action" : "all";
+        Filter = Incoming ? "action" : Filters.Any(x => x.Key == f) ? f! : Counts["action"] > 0 ? "action" : "all";
         var matching = searched.Where(r => Matches(r.o, Filter)).Select(r => r.row).ToList();
         TotalRows = matching.Count;
         Shown = Math.Clamp(Take ?? PageSize, PageSize, Math.Max(PageSize, TotalRows));

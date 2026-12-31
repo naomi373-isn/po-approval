@@ -32,6 +32,10 @@
                 <ul class="can-list">
                     @foreach (var p in Permissions.Describe(me)) { <li>@p</li> }
                 </ul>
+                @if (!Permissions.CanCreateRequest(me))
+                {
+                    <p class="cant-note">Raising purchase orders is for requesters only.</p>
+                }
             </div>
         </div>
     </div>
