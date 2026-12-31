@@ -106,3 +106,32 @@ public class DatabaseHealthCheck : IHealthCheck
         }
     }
 }
+
+// Every 30 minutes: remind approvers of overdue orders (once a day each, working days from 08:00) and hand tasks back
+// to people whose "away" period has ended. All the rules are in WorkflowService.SendReminders.
+public class ReminderService : BackgroundService
+{
+    private readonly WorkflowService _workflow;
+    private readonly ILogger<ReminderService> _log;
+
+    public ReminderService(WorkflowService workflow, ILogger<ReminderService> log)
+    {
+        _workflow = workflow;
+        _log = log;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        try { await Task.Delay(TimeSpan.FromSeconds(30), stop); } catch (OperationCanceledException) { return; }
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                var sent = _workflow.SendReminders();
+                if (sent > 0) _log.LogInformation("Sent {Count} overdue reminder(s).", sent);
+            }
+            catch (Exception ex) { _log.LogError(ex, "Reminder run failed; trying again later."); }
+            try { await Task.Delay(TimeSpan.FromMinutes(30), stop); } catch (OperationCanceledException) { break; }
+        }
+    }
+}

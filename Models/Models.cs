@@ -143,6 +143,11 @@ public class User : Microsoft.AspNetCore.Identity.IdentityUser<int>
     public DateTime? SuspendedUntil { get; set; }       // expected return date (for leave); reactivating is still a manual step
     public DateTime? StatusChangedAt { get; set; }
     public string? StatusChangedBy { get; set; }
+    // Away (leave, travel): while away, tasks for this person go to the delegate. Ends on its own after AwayUntil.
+    public DateTime? AwayUntil { get; set; }
+    public int? DelegateId { get; set; }
+    public bool IsAway => AwayUntil is DateTime until && until.Date >= DateTime.Today;
+
     public string? DefaultSignature { get; set; }          // "Use as my default signature" (PNG data URL); filled in on every signature field
     public bool MustChangePassword { get; set; } = true; // new accounts and reset passwords must be changed at first sign-in
     public DateTime CreatedAt { get; set; } = DateTime.Now;
@@ -305,6 +310,11 @@ public class PurchaseOrder
     public int NextIssueId { get; set; } = 1;
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? FinishedAt { get; set; }
+
+    // When the current person got it (for "waiting 3 days" and overdue reminders), and the last reminder sent.
+    public DateTime? AssignedAt { get; set; }
+    public DateTime? RemindedAt { get; set; }
+    public DateTime WaitingSince => AssignedAt ?? History.LastOrDefault()?.At ?? CreatedAt;
 
     // Money: every amount to two decimals. VAT is worked out on the subtotal.
     [JsonIgnore] public decimal Subtotal => Lines.Sum(l => l.LineTotal);

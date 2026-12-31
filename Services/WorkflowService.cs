@@ -18,7 +18,16 @@ public class WorkflowOptions
     public string CustomerName { get; set; } = "ISN";
     public string ProcessName { get; set; } = "PO Approval";
     public string ArchiveFolder { get; set; } = "App_Data/archive";
+    // An order waiting this many working days (Mon–Fri) is overdue: shown in red, and its approver is reminded once a day.
+    public int OverdueDays { get; set; } = 2;
+    // Control checks shown to approvers: same supplier and amount within DuplicateDays; one requester's orders to the
+    // same supplier within SplitDays that together pass an approval limit.
+    public int DuplicateDays { get; set; } = 30;
+    public int SplitDays { get; set; } = 14;
 }
+
+// A warning for the approver (duplicate, split order) or plain context (supplier spend).
+public record ReviewFlag(string Kind, string Text, List<(int Id, string Number)> Orders);
 
 public class WorkflowException : Exception
 {
@@ -82,6 +91,12 @@ public class WorkflowService
         {
             var form = d.LiveForm;                       // new orders always use the live form
             Validate(form, input, d);
+            // A double click or a refresh must not raise the same order twice.
+            var draftTotal = new PurchaseOrder { VatRate = _options.VatRate };
+            CopyInput(draftTotal, input, form, requester);
+            var twin = d.Orders.FirstOrDefault(o => o.RequesterId == requester.Id && o.CreatedAt > DateTime.Now.AddSeconds(-30)
+                && string.Equals(o.SupplierName.Trim(), draftTotal.SupplierName.Trim(), StringComparison.OrdinalIgnoreCase) && o.Total == draftTotal.Total);
+            if (twin != null) throw new WorkflowException($"This order was already submitted a moment ago as {twin.Number}.");
             var po = new PurchaseOrder { Id = d.NextOrderId++, RequesterId = requester.Id, FormVersion = form.Version, VatRate = _options.VatRate };
             CopyInput(po, input, form, requester);
             RememberSupplier(d, po.SupplierName);
@@ -150,7 +165,7 @@ public class WorkflowService
 
             var outcome = action == ReviewAction.Approve ? Outcome.Approved : Outcome.Rejected;
             AddHistory(po, reviewer, outcome, step, newIssues, comment, log,
-                signature: action == ReviewAction.Approve ? signature : null, role: reviewer.RoleText);
+                signature: action == ReviewAction.Approve ? signature : null, role: RoleFor(d, po, reviewer));
             DataStore.Log(d, reviewer, $"{po.Number}: {(outcome == Outcome.Rejected ? "returned for changes" : "approved")}",
                 $"{step}{(newIssues.Count == 0 ? "" : ". " + string.Join("; ", newIssues.Select(n => $"{n.Label}: {n.Note}")))}{(comment == null ? "" : ". " + comment)}");
 
@@ -177,9 +192,15 @@ public class WorkflowService
         {
             var po = d.Orders.FirstOrDefault(o => o.Id == poId) ?? throw new WorkflowException("Purchase order not found.");
             if (po.RequesterId != requester.Id) throw new WorkflowException("Only the requester can withdraw it.");
-            if (po.Stage != Stage.ReturnedToRequester) throw new WorkflowException("Only a rejected order can be withdrawn.");
+            if (po.IsFinished) throw new WorkflowException("This order is already finished.");
+            var waitingFor = po.IsWithReviewer ? d.Users.FirstOrDefault(u => u.Id == po.AssigneeId) : null;
+            if (waitingFor != null && string.IsNullOrWhiteSpace(reason))
+                throw new WorkflowException("Say why you are withdrawing it; the approver is told.");
             AddHistory(po, requester, Outcome.Withdrawn, "Withdrawn", comment: reason, role: "Requester");
             DataStore.Log(d, requester, $"{po.Number}: withdrawn", reason ?? "");
+            if (waitingFor != null)
+                Notify(d, waitingFor.Id, waitingFor.Email, po, "withdrawn, no action needed",
+                    $"Dear {waitingFor.Name},\n\n{po.RequesterName} withdrew {po.Number} ({Supplier(po)}, {po.TotalText}) before it was decided.\nReason: {reason}\n\nYou don't need to do anything.");
             MoveTo(d, po, Stage.Withdrawn);
             po.FinishedAt = DateTime.Now;
             return 0;
@@ -293,6 +314,103 @@ public class WorkflowService
         });
     }
 
+    // ---------- Overdue ----------
+    public static int WorkingDaysBetween(DateTime from, DateTime to)
+    {
+        var days = 0;
+        for (var day = from.Date.AddDays(1); day <= to.Date; day = day.AddDays(1))
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) days++;
+        return days;
+    }
+    public int WaitingDays(PurchaseOrder po) => WorkingDaysBetween(po.WaitingSince, DateTime.Now);
+    public bool IsOverdue(PurchaseOrder po) => po.IsWithReviewer && WaitingDays(po) >= _options.OverdueDays;
+    public int OverdueDays => _options.OverdueDays;
+
+    // Once a day (working days, from 08:00): remind the approver of each overdue order, and hand back tasks
+    // whose owner's "away" period has ended. Called by ReminderService.
+    public int SendReminders()
+    {
+        var now = DateTime.Now;
+        if (now.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || now.Hour < 8) return 0;
+        return _store.Write(d =>
+        {
+            ReassignOpenOrders(d);
+            var sent = 0;
+            foreach (var po in d.Orders.Where(o => o.IsWithReviewer && o.AssigneeId != null))
+            {
+                if (WorkingDaysBetween(po.WaitingSince, now) < _options.OverdueDays) continue;
+                if (po.RemindedAt?.Date == now.Date) continue;
+                var who = d.Users.FirstOrDefault(u => u.Id == po.AssigneeId);
+                if (who == null) continue;
+                var days = WorkingDaysBetween(po.WaitingSince, now);
+                Notify(d, who.Id, who.Email, po, "reminder: waiting for you",
+                    $"Dear {who.Name},\n\n{po.Number} ({Supplier(po)}, {po.TotalText}) has been waiting for your decision as {StepName(po)} for {days} working days.\nPlease approve it or send it back.");
+                po.RemindedAt = now;
+                sent++;
+            }
+            if (sent > 0) DataStore.Log(d, null, "Reminders sent", $"{sent} overdue order(s)");
+            return sent;
+        });
+    }
+
+    // ---------- Away / delegate ----------
+    public void SetAway(User me, DateTime? until, int? delegateId)
+    {
+        if (!Permissions.IsApprover(me)) throw new WorkflowException("Only approvers can hand over their approvals.");
+        _store.Write(d =>
+        {
+            var u = d.Users.First(x => x.Id == me.Id);
+            if (until == null)
+            {
+                u.AwayUntil = null; u.DelegateId = null;
+                DataStore.Log(d, u, "Back from away", "");
+            }
+            else
+            {
+                if (until.Value.Date < DateTime.Today) throw new WorkflowException("The return date can't be in the past.");
+                if (until.Value.Date > DateTime.Today.AddDays(90)) throw new WorkflowException("Choose a return date within 90 days.");
+                var stand = d.Users.FirstOrDefault(x => x.Id == delegateId && x.IsActive && x.Role != Role.Requester && x.Id != u.Id)
+                    ?? throw new WorkflowException("Choose who approves for you: an active approver other than yourself.");
+                if (stand.IsAway) throw new WorkflowException($"{stand.Name} is away too. Choose someone else.");
+                u.AwayUntil = until.Value.Date; u.DelegateId = stand.Id;
+                DataStore.Log(d, u, "Away", $"Until {until:d MMM yyyy}; approvals go to {stand.Name}");
+            }
+            ReassignOpenOrders(d);
+            return 0;
+        });
+    }
+
+    // ---------- Control checks for the approver ----------
+    public List<ReviewFlag> FlagsFor(PurchaseOrder po)
+    {
+        var flags = new List<ReviewFlag>();
+        if (string.IsNullOrWhiteSpace(po.SupplierName)) return flags;
+        var supplier = po.SupplierName.Trim();
+        bool Same(PurchaseOrder o) => o.Id != po.Id && o.Stage != Stage.Withdrawn && string.Equals(o.SupplierName.Trim(), supplier, StringComparison.OrdinalIgnoreCase);
+        var others = _store.Read(d => d.Orders.Where(Same).ToList());
+
+        var dupes = others.Where(o => o.Total == po.Total && Math.Abs((o.CreatedAt - po.CreatedAt).TotalDays) <= _options.DuplicateDays).ToList();
+        if (dupes.Count > 0)
+            flags.Add(new ReviewFlag("warn", $"Possible duplicate: the same supplier and amount ({po.TotalText}) within {_options.DuplicateDays} days.",
+                dupes.Select(o => (o.Id, o.Number)).ToList()));
+
+        var near = others.Where(o => o.RequesterId == po.RequesterId && Math.Abs((o.CreatedAt - po.CreatedAt).TotalDays) <= _options.SplitDays && !dupes.Contains(o)).ToList();
+        if (near.Count > 0)
+        {
+            var combined = RoutingAmount(po) + near.Sum(RoutingAmount);
+            var limit = new[] { _options.ManagerLimit, _options.FinanceLimit }.FirstOrDefault(l => RoutingAmount(po) <= l && combined > l);
+            if (limit > 0)
+                flags.Add(new ReviewFlag("warn", $"Possible split order: with {near.Count} other order(s) from {po.RequesterName} to this supplier in {_options.SplitDays} days, the total is {po.Currency} {combined:N2}, over the {limit:N0} approval limit.",
+                    near.Select(o => (o.Id, o.Number)).ToList()));
+        }
+
+        var year = others.Where(o => o.Stage == Stage.Approved && (o.FinishedAt ?? o.CreatedAt).Year == DateTime.Today.Year && o.Currency == po.Currency).ToList();
+        flags.Add(new ReviewFlag("info", year.Count == 0
+            ? $"First approved order with {supplier} this year."
+            : $"Approved with {supplier} this year: {po.Currency} {year.Sum(o => o.Total):N2} over {year.Count} order(s).", new()));
+        return flags;
+    }
+
     // Repository folders: where a stored form sits.
     public static string FolderOf(PurchaseOrder po) => po.Stage switch
     {
@@ -304,7 +422,26 @@ public class WorkflowService
     public static readonly string[] Folders = { "Awaiting response", "Rejected", "Approved", "Withdrawn" };
 
     // ---------- Who must act ----------
-    public User? FindAssignee(AppData d, PurchaseOrder po) => po.Stage switch
+    // Who gets the task: the role holder, or their delegate while they are away. A delegate never gets a step
+    // for a version they already approved (that would let one person approve twice), nor their own order.
+    public User? FindAssignee(AppData d, PurchaseOrder po)
+    {
+        var holder = Holder(d, po);
+        if (holder == null || !po.IsWithReviewer || !holder.IsAway || holder.DelegateId is not int delegateId) return holder;
+        var stand = d.Users.FirstOrDefault(u => u.Id == delegateId && u.IsActive && !u.IsAway && u.Role != Role.Requester);
+        if (stand == null || stand.Id == po.RequesterId) return holder;
+        if (po.History.Any(h => h.Outcome == Outcome.Approved && h.UserId == stand.Id && h.Revision >= po.ApprovalsFromRevision)) return holder;
+        return stand;
+    }
+
+    // "Finance manager", or "Director · on behalf of Thandi" when a delegate decides.
+    private string RoleFor(AppData d, PurchaseOrder po, User reviewer)
+    {
+        var holder = Holder(d, po);
+        return holder != null && holder.Id != reviewer.Id ? $"{reviewer.RoleText} · on behalf of {holder.Name}" : reviewer.RoleText;
+    }
+
+    public User? Holder(AppData d, PurchaseOrder po) => po.Stage switch
     {
         Stage.ManagerReview => DepartmentManager(d, po.Department),
         Stage.FinanceReview => d.Users.FirstOrDefault(u => u.IsActive && u.Role == Role.FinanceManager),
@@ -421,8 +558,10 @@ public class WorkflowService
         po.FinishedAt = DateTime.Now;
         Archive(d, po);
         var who2 = string.Join(", ", po.SignOffs().Where(h => h.Outcome == Outcome.Approved).Select(h => $"{h.UserName} ({h.RoleText})"));
+        var notes = po.SignOffs().Where(h => h.Outcome == Outcome.Approved && h.Comment != null).Select(h => $"- {h.UserName}: {h.Comment}").ToList();
         Notify(d, po.RequesterId, po.RequesterEmail, po, "approved",
-            $"Dear {po.RequesterName},\n\nYour purchase order {po.Number} for {Supplier(po)} has been approved.\nTotal incl. VAT: {po.TotalText}\nApproved by: {who2}");
+            $"Dear {po.RequesterName},\n\nYour purchase order {po.Number} for {Supplier(po)} has been approved.\nTotal incl. VAT: {po.TotalText}\nApproved by: {who2}" +
+            (notes.Count == 0 ? "" : "\n\nNotes from the approvers:\n" + string.Join("\n", notes)));
     }
 
     // When a role changes hands (or someone is suspended), give every open task to the current role holder.
@@ -434,10 +573,16 @@ public class WorkflowService
             var holder = FindAssignee(d, po);
             if (holder?.Id == po.AssigneeId) continue;
             po.AssigneeId = holder?.Id;
+            po.AssignedAt = DateTime.Now;
+            po.RemindedAt = null;
             moved++;
             if (holder != null)
+            {
+                var owner = Holder(d, po);
+                var why = owner != null && owner.Id != holder.Id ? $"{owner.Name} is away until {owner.AwayUntil:d MMM}, so" : "The person for this step changed, so";
                 Notify(d, holder.Id, holder.Email, po, "moved to you",
-                    $"Dear {holder.Name},\n\nThe role for this step changed hands, so {po.Number} ({Supplier(po)}, {po.TotalText}) is now waiting for your decision.");
+                    $"Dear {holder.Name},\n\n{why} {po.Number} ({Supplier(po)}, {po.TotalText}) is now waiting for your decision as {StepName(po)}.");
+            }
         }
         return moved;
     }
@@ -447,6 +592,8 @@ public class WorkflowService
         po.Stage = stage;
         var assignee = FindAssignee(d, po);
         po.AssigneeId = assignee?.Id;
+        po.AssignedAt = DateTime.Now;
+        po.RemindedAt = null;
 
         if (assignee != null && po.IsWithReviewer)
         {

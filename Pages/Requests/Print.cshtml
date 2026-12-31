@@ -18,6 +18,16 @@
         <div class="brand"><span class="mark">PO</span> Purchase order</div>
         <div class="right"><div class="num">@po.Number</div><div class="status">@Workflow.StepName(po)</div></div>
     </header>
+    @{
+        var (stamp, tone) = po.Stage switch
+        {
+            Stage.Approved => ($"APPROVED · {po.FinishedAt:d MMM yyyy}", "ok"),
+            Stage.Withdrawn => ("WITHDRAWN · NOT VALID", "bad"),
+            Stage.ReturnedToRequester => ("RETURNED FOR CHANGES · NOT VALID", "bad"),
+            _ => ("IN APPROVAL · NOT YET VALID", "warn")
+        };
+    }
+    <div class="stamp stamp-@tone">@stamp</div>
 
     <table class="meta">
         <tr><th>Order date</th><td>@(po.NeededBy == default ? "—" : po.NeededBy.ToString("d MMMM yyyy"))</td><th>Department</th><td>@po.Department</td></tr>

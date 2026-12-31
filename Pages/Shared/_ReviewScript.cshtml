@@ -19,7 +19,10 @@
 
     function choose(value) {
         choices.forEach(c => c.checked = c.value === value);
-        form.querySelectorAll('[data-when]').forEach(w => w.hidden = w.dataset.when !== value);
+        form.querySelectorAll('[data-when]').forEach(w => {
+            w.hidden = w.dataset.when !== value;
+            w.querySelectorAll('textarea[name=comment]').forEach(t => t.disabled = w.hidden);   // the approval note only goes with Approve
+        });
         refresh();
     }
     choices.forEach(c => c.addEventListener('change', () => choose(c.value)));

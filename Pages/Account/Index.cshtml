@@ -1,8 +1,11 @@
 @page
 @inject CurrentUser Current
+@inject PoApproval.Data.DataStore Store
 @{
     ViewData["Title"] = "My account";
     var me = Current.User!;
+    var approvers = Store.Read(d => d.Users.Where(u => u.IsActive && u.Role != Role.Requester && u.Id != me.Id).OrderBy(u => u.Name).Select(u => new { u.Id, u.Name, u.RoleText, u.IsAway }).ToList());
+    var stand = Store.Read(d => d.Users.FirstOrDefault(u => u.Id == me.DelegateId)?.Name);
 }
 <div class="page-head">
     <h1>My account</h1>
@@ -24,6 +27,33 @@
                 <p class="hint mt-2 mb-0">Only an admin can change your name, email, role or admin rights.</p>
             </div>
         </div>
+        @if (Permissions.IsApprover(me))
+        {
+            <div class="panel mt-3 away">
+                <div class="panel-head">Away <span class="away-state @(me.IsAway ? "on" : "")">@(me.IsAway ? $"Away until {me.AwayUntil:d MMM}" : "At work")</span></div>
+                <div class="panel-body">
+                    @if (me.IsAway)
+                    {
+                        <p class="small mb-2">Your approvals go to <b>@stand</b> until <b>@me.AwayUntil?.ToString("d MMMM yyyy")</b>. They come back to you automatically after that date.</p>
+                        <form method="post" asp-page="/Account/Away"><input type="hidden" name="back" value="true" /><button class="btn btn-sm btn-primary">I’m back now</button></form>
+                    }
+                    else
+                    {
+                        <p class="small muted mb-2">Going on leave? Choose who approves for you. Orders waiting for you move to them straight away, and come back when you return.</p>
+                        <form method="post" asp-page="/Account/Away" class="away-form">
+                            <label class="form-label small mb-1" for="away-until">Away until</label>
+                            <input class="form-control form-control-sm" type="date" id="away-until" name="until" min="@DateTime.Today.ToString("yyyy-MM-dd")" max="@DateTime.Today.AddDays(90).ToString("yyyy-MM-dd")" required />
+                            <label class="form-label small mb-1" for="away-who">Who approves for you</label>
+                            <select class="form-select form-select-sm" id="away-who" name="delegateId" required>
+                                <option value="">Choose…</option>
+                                @foreach (var a in approvers.Where(a => !a.IsAway)) { <option value="@a.Id">@a.Name · @a.RoleText</option> }
+                            </select>
+                            <button class="btn btn-sm btn-outline-primary">Save</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
     </div>
     <div class="col-lg-7">
         <div class="panel">

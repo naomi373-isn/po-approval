@@ -24,7 +24,8 @@
                 <option value="">All departments</option>
                 @foreach (var d in Departments.All) { <option value="@d" selected="@(Model.Dept == d)">@d</option> }
             </select>
-            <input class="form-control" name="q" value="@Model.Query" placeholder="Search PO, supplier, requester" aria-label="Search" />
+            <input class="form-control" name="q" value="@Model.Query" placeholder="Search PO, supplier, requester   ( / )" aria-label="Search" data-hotkey="/" />
+            <a class="btn btn-sm btn-outline-primary" href="?handler=Export&folder=@Uri.EscapeDataString(Model.Folder)&dept=@Model.Dept&q=@Uri.EscapeDataString(Model.Query ?? "")" title="Download this list for Excel">⇩ CSV</a>
         </form>
 
         @if (Model.Docs.Count == 0)

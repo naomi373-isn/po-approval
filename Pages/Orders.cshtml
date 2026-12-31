@@ -43,7 +43,7 @@
                 <option value="">All departments</option>
                 @foreach (var d in Departments.All) { <option selected="@(Model.Dept == d)">@d</option> }
             </select>
-            <input class="form-control" type="search" name="q" value="@Model.Query" placeholder="Search supplier or PO" aria-label="Search" />
+            <input class="form-control" type="search" name="q" value="@Model.Query" placeholder="Search supplier or PO   ( / )" aria-label="Search" data-hotkey="/" />
         </form>
         <div class="o-list">
             @if (Model.Rows.Count == 0)
@@ -55,7 +55,7 @@
                 <a class="o-row @(Model.Order?.Id == r.Id ? "selected" : "") @(r.NeedsMe ? "needs" : "")" href="@Model.ListUrl(null, r.Id)">
                     <span class="o-sup">@r.Supplier</span>
                     <span class="o-amt">@r.TotalText</span>
-                    <span class="o-meta">@r.Number</span>
+                    <span class="o-meta"><span class="o-num">@r.Number</span>@if (Model.Incoming && r.Waiting != "") {<span class="age @(r.Overdue ? "late" : "")" title="Waiting with you (working days)">@(r.Overdue ? "Overdue · " : "")@r.Waiting</span>}</span>
                     <span class="o-st tone-@r.StatusTone">@r.Status</span>
                 </a>
             }

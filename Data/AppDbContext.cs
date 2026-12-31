@@ -45,6 +45,7 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<int>, int>
             e.Ignore(u => u.HasAdminRights);
             e.Ignore(u => u.StatusText);
             e.Ignore(u => u.RoleText);
+            e.Ignore(u => u.IsAway);
         });
 
         b.Entity<PurchaseOrder>(e =>
@@ -60,6 +61,7 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<int>, int>
             e.Ignore(p => p.TotalText);
             e.Ignore(p => p.VatPercent);
             e.Ignore(p => p.OpenIssues);
+            e.Ignore(p => p.WaitingSince);
             e.Ignore(p => p.IsFinished);
             e.Ignore(p => p.IsWithReviewer);
             e.Property(p => p.Answers).HasConversion(JsonColumn.Converter<Dictionary<string, List<string>>>(), JsonColumn.Comparer<Dictionary<string, List<string>>>());

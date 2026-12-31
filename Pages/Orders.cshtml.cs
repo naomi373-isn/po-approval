@@ -13,6 +13,9 @@ public record OrderRow(int Id, string Number, string Supplier, string Department
     public string Requester { get; init; } = "";
     public DateTime Date { get; init; }
     public bool NeedsMe { get; init; }
+    public string Waiting { get; init; } = "";     // "today", "2 d" (working days with the current person)
+    public bool Overdue { get; init; }
+    public DateTime WaitingSince { get; init; }
 }
 
 // The main screen: the list on the left (with filters), the selected order on the right.
@@ -52,6 +55,8 @@ public class OrdersModel : PageModel
     public string StepName { get; private set; } = "";
     public string NextStepName { get; private set; } = "";
     public string RouteReason { get; private set; } = "";
+    public List<ReviewFlag> Flags { get; private set; } = new();   // control checks for approvers and admins
+    public bool CanWithdrawPending => Order != null && IsRequester && Order.IsWithReviewer;
     public string? AssigneeName { get; private set; }
     public bool NotAllowed { get; private set; }
     public bool AdminView { get; private set; }
@@ -183,6 +188,7 @@ public class OrdersModel : PageModel
         Counts = Filters.ToDictionary(x => x.Key, x => searched.Count(r => Matches(r.o, x.Key)));
         Filter = Incoming ? "action" : Filters.Any(x => x.Key == f) ? f! : Counts["action"] > 0 ? "action" : "all";
         var matching = searched.Where(r => Matches(r.o, Filter)).Select(r => r.row).ToList();
+        if (Incoming) matching = matching.OrderBy(r => r.WaitingSince).ToList();   // approvers: oldest first, so nothing waits forever
         TotalRows = matching.Count;
         Shown = Math.Clamp(Take ?? PageSize, PageSize, Math.Max(PageSize, TotalRows));
         Rows = matching.Take(Shown).ToList();
@@ -217,6 +223,7 @@ public class OrdersModel : PageModel
         StepName = _workflow.StepName(po);
         NextStepName = po.IsWithReviewer ? _workflow.NextStepName(po) : "";
         RouteReason = po.HidesApprovalsFrom(me) ? _workflow.StepReason(po) : _workflow.RouteReason(po);
+        if (po.RequesterId != me.Id && (po.AssigneeId == me.Id || me.HasAdminRights)) Flags = _workflow.FlagsFor(po);
         Route = _workflow.Route(po);
     }
 
@@ -240,7 +247,9 @@ public class OrdersModel : PageModel
             d.Users.FirstOrDefault(u => u.Id == o.AssigneeId)?.Name ?? (o.IsFinished ? "Finished" : "Nobody (role empty)"),
             o.Revision, status, tone, o.OpenIssues.Count)
         {
-            Requester = o.RequesterName, Date = o.CreatedAt, NeedsMe = o.AssigneeId == me.Id
+            Requester = o.RequesterName, Date = o.CreatedAt, NeedsMe = o.AssigneeId == me.Id,
+            WaitingSince = o.WaitingSince, Overdue = _workflow.IsOverdue(o),
+            Waiting = !o.IsWithReviewer ? "" : _workflow.WaitingDays(o) is var w && w == 0 ? "today" : $"{w} d"
         };
     }
 

@@ -1337,3 +1337,34 @@ body:not(:has(.sn-cta)) .sn-links { margin-top: 6px; }
 .cant-note { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid #f1f3f5; font-size: 12px; color: var(--muted); }
 .sn-me .sn-text { min-width: 0; overflow: hidden; }
 .sn-me .sn-name, .sn-me small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== Final touches ===== */
+.age { margin-left: 6px; font-size: 10.5px; color: var(--muted); }
+.age.late { color: #b91c1c; font-weight: 700; }
+.overdue-tag { margin-left: 8px; font-size: 10.5px; font-weight: 700; color: #fff; background: #dc2626; padding: 1px 7px; white-space: nowrap; }
+.flags { margin-top: 18px; border: 1px solid #eef0f3; }
+.flag { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; font-size: 12.5px; border-top: 1px solid #f3f4f6; }
+.flag:first-child { border-top: 0; }
+.flag-ic { flex: none; width: 18px; height: 18px; border-radius: 50% !important; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; margin-top: 1px; }
+.flag-warn { background: #fffbeb; } .flag-warn .flag-ic { background: #d97706; }
+.flag-info { background: #fafbfc; color: var(--ink-2); } .flag-info .flag-ic { background: var(--brand); font-style: italic; }
+.flag a { margin-left: 6px; font-weight: 600; text-decoration: none; }
+.withdraw-pending { margin-top: 16px; font-size: 12.5px; }
+.withdraw-pending summary { cursor: pointer; color: #b91c1c; width: fit-content; }
+.withdraw-pending form { display: flex; gap: 8px; margin-top: 8px; max-width: 560px; }
+.approve-row { align-items: stretch !important; }
+.approve-note { flex: 1; min-width: 220px; font-size: 12.5px; resize: vertical; min-height: 52px; }
+.flash { display: flex; justify-content: space-between; align-items: center; gap: 12px; transition: opacity .4s; }
+.flash.fade-out { opacity: 0; }
+.flash-err { background: #fef2f2 !important; color: #991b1b !important; border-color: #fecaca !important; }
+.flash-x { background: none; border: 0; font-size: 16px; line-height: 1; color: inherit; opacity: .6; padding: 0 2px; }
+.flash-x:hover { opacity: 1; }
+.kpi-h { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 4px 0 6px; }
+.stat-grid .stat.stat-bad { border-top-color: #dc2626; }
+.stat-grid .stat.stat-bad .stat-num { color: #b91c1c; }
+.away-state { font-size: 11px; font-weight: 600; color: #166534; background: #e7f5ee; padding: 1px 8px; }
+.away-state.on { color: #92400e; background: #fef3c7; }
+.away-form { display: grid; gap: 4px; max-width: 320px; }
+.away-form .btn { justify-self: start; margin-top: 6px; }
+.repo-bar { grid-template-columns: 1fr 170px 240px auto !important; }
+.repo-bar .btn { white-space: nowrap; min-height: 30px; }

@@ -4,7 +4,7 @@ including trying to break them (approving with open errors, approving your own s
 Run the app first (dotnet run), then: python test_flow.py http://localhost:5005
 """
 import base64
-import re
+import re, datetime
 import struct
 import sys
 import zlib
@@ -372,6 +372,82 @@ _, html = director.get("/Repository?folder=Approved")
 check(f"PO-{po4:04d}" in html, "approved orders are in the Repository")
 _, html = ops.get("/Orders?f=returned")
 check(all(f">{n}<" not in html for n in re.findall(r"PO-\d{4}", req.get("/Orders?f=returned")[1])), "returned orders are not in an approver's list")
+
+print("--- Business rules ---")
+# 1. A double click / refresh does not raise the same order twice
+pA, _ = submit(order("IT", "Twin Co", 1, "777"))
+pB, html = submit(order("IT", "Twin Co", 1, "777"))
+check(pA and pB is None and "already submitted a moment ago" in html, "a double submit is refused (no duplicate order)")
+
+# 2. Duplicate check: same supplier and amount from another requester is flagged to the approver
+pD, _ = submit(order("Operations", "Dupe Co", 1, "3000"))
+pD2, _ = submit(order("Operations", "Dupe Co", 1, "3000"), who=req2)
+_, v = ops.get(f"/Orders/{pD2}")
+check("Possible duplicate" in v and f"PO-{pD:04d}" in v, "a possible duplicate is flagged to the approver, with a link")
+
+# 3. Split order: two orders to one supplier that together pass a limit
+pS1, _ = submit(order("Operations", "Split Co", 1, "3000"))
+pS2, _ = submit(order("Operations", "Split Co", 1, "2500"))
+_, v = ops.get(f"/Orders/{pS2}")
+check("Possible split order" in v and f"PO-{pS1:04d}" in v, "a possible split order (3,450 + 2,875 > 5,000) is flagged")
+check("this year" in v, "the approver sees what was spent with this supplier this year")
+_, v = req.get(f"/Orders/{pS2}")
+check("Possible split order" not in v, "the requester doesn't see the approver's checks")
+
+# 4. Withdraw while waiting (reason required, the approver is told)
+url, html = req.post(f"/Orders/{pS1}?handler=Withdraw", [("reason", "")])
+check(stage_of(req, pS1)[0] != "Withdrawn", "withdrawing a waiting order needs a reason")
+req.post(f"/Orders/{pS1}?handler=Withdraw", [("reason", "Bought elsewhere")])
+check(stage_of(req, pS1)[0] == "Withdrawn", "the requester can withdraw an order that is still waiting")
+_, mails = ops.get("/Outbox")
+check("withdrawn, no action needed" in mails and "Bought elsewhere" in mails, "the approver is emailed that it was withdrawn, with the reason")
+
+# 5. Optional note when approving, in the History and the approval email
+review(ops, pS2, "Approve", comment="Deliver to the back entrance")
+_, v = req.get(f"/Orders/{pS2}")
+check("Deliver to the back entrance" in v, "the approval note is in the History")
+_, mails = req.get("/Outbox")
+check("Notes from the approvers" in mails and "Deliver to the back entrance" in mails, "...and in the approval email")
+
+# 6. Away: approvals go to a stand-in, never to someone who already approved this version
+_, acc = director.get("/Account")
+ids = dict((n, i) for i, n in re.findall(r'<option value="(\d+)">([^<·]+?) ·', acc))
+ops_id, fin_id = ids.get("Operations Manager"), ids.get("Finance Manager")
+check(ops_id and fin_id, "My account lists the approvers to choose from")
+tomorrow = (datetime.date.today() + datetime.timedelta(days=3)).isoformat()
+director.post("/Account/Away", [("until", tomorrow), ("delegateId", fin_id)], token_from="/Account")
+pW, _ = submit(order("IT", "Away Co", 1, "60000"))
+review(fin, pW, "Approve")
+check(stage_of(req, pW)[0] == "DirectorReview" and not waiting_for(fin, f"PO-{pW:04d}"), "a stand-in who already approved this order does not get the director's step (no self-approval)")
+director.post("/Account/Away", [("back", "true")], token_from="/Account")
+director.post("/Account/Away", [("until", tomorrow), ("delegateId", ops_id)], token_from="/Account")
+check(waiting_for(ops, f"PO-{pW:04d}") and not waiting_for(director, f"PO-{pW:04d}"), "while the director is away, the waiting order moves to the stand-in")
+review(ops, pW, "Approve")
+_, v = req.get(f"/Orders/{pW}")
+check(stage_of(req, pW)[0] == "Approved" and "on behalf of Director" in v, "the stand-in approves 'on behalf of' the director")
+director.post("/Account/Away", [("back", "true")], token_from="/Account")
+_, acc = director.get("/Account")
+check("At work" in acc, "'I'm back now' ends the away period")
+_, html = req.post("/Account/Away", [("until", tomorrow), ("delegateId", ops_id)], token_from="/Account")
+check("Only approvers" in html, "requesters can't hand over approvals")
+
+# 7. CSV export, safe for Excel
+pX, _ = submit(order("IT", "=SUM(1+1)", 1, "100"))
+_, csv = director.get("/Repository?handler=Export&folder=Awaiting%20response")
+check(csv.lstrip("\ufeff").startswith("PO,Supplier,Department") and f"PO-{pX:04d}" in csv, "the Repository downloads as CSV")
+check("\"'=SUM(1+1)\"" in csv, "a value that looks like a formula is neutralised in the CSV")
+
+# 8. Admin figures, print stamp, tab count, search shortcut, oldest first
+_, v = director.get("/Admin")
+check("Days to approve" in v and "Overdue" in v and "Approved this month" in v, "Admin shows approval figures")
+_, v = req.get(f"/Requests/Print/{pX}")
+check("IN APPROVAL · NOT YET VALID" in U(v), "the print copy is stamped while it is still in approval")
+_, v = req.get(f"/Requests/Print/{pS2}")
+check("APPROVED ·" in U(v), "...and stamped APPROVED once approved")
+_, v = it.get("/Orders")
+check(re.search(r"<title>\(\d+\) ", v) and 'data-hotkey="/"' in v, "the tab title shows the waiting count; '/' jumps to search")
+nums = [int(n) for n in re.findall(r'<span class="o-num">PO-(\d{4})</span>', v)]
+check(nums == sorted(nums), "incoming orders are listed oldest first")
 
 print("--- Admin: accounts ---")
 _, html = director.post("/Admin/Users?handler=Create", [("name", "Thandi Mokoena"), ("email", "thandi@po.demo"), ("role", "Requester")], token_from="/Admin/Users")

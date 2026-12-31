@@ -12,7 +12,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] · Purchase Orders</title>
+    <title>@(myTasks > 0 ? $"({myTasks}) " : "")@ViewData["Title"] · Purchase Orders</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
@@ -61,7 +61,11 @@
         <div class="@(wide ? "container-fluid wide" : "container")">
             @if (TempData["Message"] is string msg)
             {
-                <div class="flash">@msg</div>
+                <div class="flash" role="status" data-autohide>@msg<button type="button" class="flash-x" aria-label="Close" onclick="this.parentElement.remove()">×</button></div>
+            }
+            @if (TempData["Error"] is string err)
+            {
+                <div class="flash flash-err" role="alert">@err<button type="button" class="flash-x" aria-label="Close" onclick="this.parentElement.remove()">×</button></div>
             }
             <main role="main" class="@(wide ? "pb-0" : "pb-4")">
                 @RenderBody()
@@ -89,6 +93,17 @@
     @if (me != null) { <partial name="_SignatureDialog" /> }
 
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Messages close themselves after 6 seconds (errors stay until closed). "/" jumps to the search box.
+        document.querySelectorAll('[data-autohide]').forEach(f => setTimeout(() => { f.classList.add('fade-out'); setTimeout(() => f.remove(), 400); }, 6000));
+        document.addEventListener('keydown', e => {
+            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+            const t = e.target;
+            if (t.closest('input, textarea, select, [contenteditable]')) return;
+            const box = document.querySelector('[data-hotkey="/"]');
+            if (box) { e.preventDefault(); box.focus(); box.select(); }
+        });
+    </script>
     <script>
         // Collapse or expand the side menu; remembered in this browser.
         document.getElementById('nav-toggle')?.addEventListener('click', () => {

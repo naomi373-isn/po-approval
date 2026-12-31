@@ -48,6 +48,9 @@ builder.Services.AddHostedService<EmailDispatcher>();
 builder.Services.AddSingleton<BackupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BackupService>());
 
+// Daily reminders for overdue approvals, and handing tasks back when someone's leave ends.
+builder.Services.AddHostedService<ReminderService>();
+
 // Health check for monitors and load balancers: GET /healthz
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 

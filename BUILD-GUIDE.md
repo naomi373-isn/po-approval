@@ -28,6 +28,24 @@ The limits and VAT are set in `appsettings.json` under `Workflow`: `ManagerLimit
 - **Approvers** see **Incoming**: only the orders waiting for their approval right now. Orders they approved, returned or that are finished are in the **Repository** and each order's **History** (`Permissions.IsApprover`).
 - **Admins** additionally have **Admin › All orders**.
 
+## Business rules that keep it efficient
+
+| Rule | What happens |
+|---|---|
+| **Overdue** | An order waiting `Workflow:OverdueDays` working days (default 2, Mon–Fri) shows **Overdue** in red in the approver's list, on the order and on Admin. |
+| **Daily reminders** | Once a day (working days, from 08:00) the approver of each overdue order is emailed a reminder. Never twice a day. |
+| **Oldest first** | Approvers' **Incoming** list is sorted by how long each order has waited, with the waiting time shown ("today", "3 d"). |
+| **Away / stand-in** | On **My account**, an approver sets *Away until* and *Who approves for you*. Waiting orders move to the stand-in at once and come back automatically after the date (or with *I'm back now*). The stand-in approves "on behalf of" the absent person. A stand-in never gets a step for an order they already approved, so nobody can approve twice. |
+| **Duplicate check** | The approver sees *Possible duplicate* when another order has the same supplier and amount within `DuplicateDays` (30), with links. |
+| **Split-order check** | The approver sees *Possible split order* when one requester's orders to one supplier within `SplitDays` (14) together pass an approval limit that each stays under. |
+| **Supplier spend** | The approver sees what was approved with this supplier this year. |
+| **Withdraw while waiting** | A requester can withdraw an order before it is decided (reason required); the approver is emailed that no action is needed. |
+| **Approval note** | An approver can add an optional note when approving; it is in the History and in the final approval email. |
+| **No double orders** | Submitting the same order twice within 30 seconds (double click, refresh) is refused. |
+| **CSV export** | Every Repository folder downloads as a CSV for Excel (values that look like formulas are neutralised). |
+| **Admin figures** | Waiting, overdue, average working days to approve (last 90 days), approved this month by currency, who is away. |
+| **Print stamp** | The print copy says APPROVED (with the date), IN APPROVAL · NOT YET VALID, RETURNED or WITHDRAWN. |
+
 ## Approval privacy
 
 While an order is **in progress**, an approver never sees what the approvers before them decided. The next approver judges the order on its own merits.

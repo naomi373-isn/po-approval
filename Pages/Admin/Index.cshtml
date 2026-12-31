@@ -1,5 +1,6 @@
 @page
 @inject PoApproval.Data.DataStore Store
+@inject WorkflowService Workflow
 @{
     ViewData["Title"] = "Admin";
     var s = Store.Read(d => new
@@ -16,6 +17,10 @@
         Approved = d.Orders.Count(o => o.Stage == Stage.Approved),
         Unassigned = d.Orders.Where(o => o.IsWithReviewer && o.AssigneeId == null).Select(o => o.Number).ToList(),
         Recent = d.Audit.OrderByDescending(a => a.Id).Take(8).ToList(),
+        Waiting = d.Orders.Where(o => o.IsWithReviewer).ToList(),
+        Done90 = d.Orders.Where(o => o.Stage == Stage.Approved && o.FinishedAt > DateTime.Now.AddDays(-90)).ToList(),
+        Month = d.Orders.Where(o => o.Stage == Stage.Approved && o.FinishedAt?.Year == DateTime.Today.Year && o.FinishedAt?.Month == DateTime.Today.Month).ToList(),
+        Away = d.Users.Where(u => u.IsActive && u.IsAway).Select(u => u.Name).ToList(),
         Vacant = new[] { "Operations", "IT" }   // Finance's manager is the finance manager
             .Where(dep => !d.Users.Any(u => u.IsActive && u.Role == Role.DepartmentManager && u.Department == dep)).Select(dep => $"{dep} department manager")
             .Concat(d.Users.Any(u => u.IsActive && u.Role == Role.FinanceManager) ? Array.Empty<string>() : new[] { "Finance manager" })
@@ -38,11 +43,25 @@
     </div>
 }
 
+<div class="kpi-h">System</div>
 <div class="stat-grid">
     <a class="panel stat" href="/Admin/Users"><span class="stat-num">@s.Users</span><span>Active accounts</span><small>@s.Suspended suspended · @s.Removed removed · @s.Locked locked</small></a>
     <a class="panel stat" href="/Admin/Users"><span class="stat-num">@s.Admins.Count</span><span>Admins</span><small>@string.Join(", ", s.Admins)</small></a>
     <a class="panel stat" href="/Admin/Orders"><span class="stat-num">@s.Open</span><span>Open orders</span><small>@s.Approved approved</small></a>
     <a class="panel stat" href="/Admin/Form"><span class="stat-num">v@(s.FormVersion)</span><span>Live form version</span><small>@(s.HasDraft ? "Unpublished draft waiting" : "No draft")</small></a>
+</div>
+
+@{
+    var overdue = s.Waiting.Where(Workflow.IsOverdue).ToList();
+    var avg = s.Done90.Count == 0 ? (double?)null : s.Done90.Average(o => WorkflowService.WorkingDaysBetween(o.CreatedAt, o.FinishedAt!.Value));
+    var monthByCurrency = s.Month.GroupBy(o => o.Currency).OrderByDescending(g => g.Sum(o => o.Total)).ToList();
+}
+<div class="kpi-h">Approvals</div>
+<div class="stat-grid">
+    <a class="panel stat" href="/Admin/Orders"><span class="stat-num">@s.Waiting.Count</span><span>Waiting for a decision</span><small>@(s.Away.Count == 0 ? "nobody away" : "away: " + string.Join(", ", s.Away))</small></a>
+    <a class="panel stat @(overdue.Count > 0 ? "stat-bad" : "")" href="/Admin/Orders"><span class="stat-num">@overdue.Count</span><span>Overdue</span><small>@(overdue.Count == 0 ? $"none waiting {Workflow.OverdueDays}+ working days" : string.Join(", ", overdue.Select(o => o.Number)))</small></a>
+    <div class="panel stat"><span class="stat-num">@(avg is double a ? a.ToString("0.#") : "–")</span><span>Days to approve</span><small>average working days, last 90 days (@s.Done90.Count orders)</small></div>
+    <div class="panel stat"><span class="stat-num">@s.Month.Count</span><span>Approved this month</span><small>@(monthByCurrency.Count == 0 ? "nothing yet" : string.Join(" · ", monthByCurrency.Select(g => $"{g.Key} {g.Sum(o => o.Total):N0}")))</small></div>
 </div>
 
 <div class="panel mt-4">
