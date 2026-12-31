@@ -121,7 +121,7 @@ else if (po != null)
                                     break;
                                 case FieldType.RequesterSignature:
                                     <span class="form-label d-block">@f.Label</span>
-                                    @await Html.PartialAsync("_SignaturePad", ("Input.Signature", po == null ? "Draw to sign" : "Sign again"))
+                                    @await Html.PartialAsync("_SignaturePad", ("Input.Signature", Model.Me?.Name ?? ""))
                                     break;
 
                                 // ----- Fields added by admins -----
@@ -281,7 +281,7 @@ else if (po != null)
             if (!group.querySelector('input:checked')) { e.preventDefault(); err.textContent = `Pick an option: ${group.dataset.label}.`; group.scrollIntoView({ block: 'center' }); return; }
         }
         const sig = form.querySelector('input[name="Input.Signature"]');
-        if (sig && !sig.value) { e.preventDefault(); err.textContent = 'Sign first.'; sig.closest('[data-sigpad]').scrollIntoView({ block: 'center' }); return; }
+        if (sig && !sig.value) { e.preventDefault(); err.textContent = 'Sign first.'; sig.closest('[data-sigfield]').scrollIntoView({ block: 'center' }); return; }
         const reason = @(admin ? "true" : "false") ? document.getElementById('corr-note') : null;
         if (reason && !reason.value.trim()) { e.preventDefault(); err.textContent = 'Give a reason for the change.'; reason.focus(); return; }
         const dep = document.querySelector('input[name="Input.Department"]:checked')?.value;

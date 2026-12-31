@@ -124,8 +124,8 @@ public class WorkflowService
                 if (!Signatures.IsValid(signature))
                     throw new WorkflowException("Sign to approve.");
             }
-            else if (comment == null)
-                throw new WorkflowException("Give a reason to reject.");
+            else if (newIssues.Count + stillWrong == 0)
+                throw new WorkflowException("Mark at least one field that needs changing, and explain what must change.");
 
             // Record the checks and the new flags.
             var step = StepName(po);
@@ -156,9 +156,11 @@ public class WorkflowService
             {
                 po.SentBackFrom = po.Stage;
                 MoveTo(d, po, Stage.ReturnedToRequester);
-                var parts = po.OpenIssues.Count == 0 ? "" : "\n\nFlagged:\n" + string.Join("\n", po.OpenIssues.Select((n, i) => $"{i + 1}. {n.Label}: {n.Comment}"));
-                Notify(d, po.RequesterId, po.RequesterEmail, po, "rejected",
-                    $"Dear {po.RequesterName},\n\n{reviewer.Name} ({reviewer.RoleText}) rejected {po.Number}.\nReason: {comment}{parts}\n\nFix it and resubmit, or withdraw it.");
+                var parts = string.Join("\n", po.OpenIssues.Select((n, i) => $"{i + 1}. {n.Label}: {n.Comment}"));
+                Notify(d, po.RequesterId, po.RequesterEmail, po, "returned for changes",
+                    $"Dear {po.RequesterName},\n\n{reviewer.Name} ({reviewer.RoleText}) has returned {po.Number} to you. The following needs to be changed:\n\n{parts}" +
+                    (comment == null ? "" : $"\n\nNote: {comment}") +
+                    "\n\nPlease make the changes and resubmit the order, or withdraw it if it is no longer needed.");
             }
             else
                 Advance(d, po, NextAfter(po, po.Stage));

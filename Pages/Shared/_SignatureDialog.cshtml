@@ -1,0 +1,36 @@
+@inject CurrentUser Current
+@* The signature popup, one per page (in the layout). Opened by any signature field. *@
+@{ var saved = Current.User?.DefaultSignature; }
+<div class="modal fade" id="sig-modal" tabindex="-1" aria-labelledby="sig-title" aria-hidden="true" data-saved="@saved">
+    <div class="modal-dialog modal-dialog-centered sig-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="sig-title" id="sig-title">Your signature</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
+            </div>
+            <div class="modal-body">
+                <div class="sig-tabs" role="tablist">
+                    <button type="button" class="on" data-mode="draw" role="tab">Draw</button>
+                    <button type="button" data-mode="type" role="tab">Type</button>
+                    <button type="button" data-mode="saved" role="tab" @(saved == null ? "hidden" : null)>Saved</button>
+                </div>
+                <input class="form-control sig-type" type="text" maxlength="60" placeholder="Type your full name, e.g. John Doe" aria-label="Type your name" hidden />
+                <div class="sig-box">
+                    <canvas aria-label="Draw your signature here"></canvas>
+                    <div class="sig-line"></div>
+                    <span class="sig-placeholder">Sign above the line</span>
+                </div>
+                <div class="sig-opts">
+                    <label class="sig-default"><input type="checkbox" id="sig-default" /> Use as my default signature</label>
+                    <button type="button" class="sig-link" id="sig-clear">Clear</button>
+                    <button type="button" class="sig-link danger" id="sig-forget" @(saved == null ? "hidden" : null)>Remove saved</button>
+                </div>
+                <div class="sig-err" id="sig-err" role="alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="sig-ok">OK</button>
+            </div>
+        </div>
+    </div>
+</div>

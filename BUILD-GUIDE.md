@@ -51,14 +51,19 @@ Later approvers don't have to check corrections that were already resolved. Ever
 - **Crisp and narrow:** centred, straight edges, 12.5px text, few words. The request form is one narrow card with the approver, total and Submit in its footer; the order screen has a stepper that shows where the order is and what comes next.
 - **Side menu:** the menu is on the left. The **‹** button collapses it to icons (and **›** opens it again); the browser remembers your choice.
 - **Request form:** one narrow column (720px). Each item line shows **Excl. VAT** and **Incl. VAT**; under the items, the order's Excl. VAT and Incl. VAT totals (no VAT sum is shown). The approver and **Submit** sit at the bottom of the form.
-- **Signatures:** **Draw** (mouse, finger, pen) or **Type** your name (e.g. John Doe), which is drawn in a handwriting font. Both are saved as a picture. Approvers have the same choice.
+- **Signatures:** a small box; clicking it opens a popup to **Draw** (mouse, finger, pen) or **Type** your name (e.g. John Doe, drawn in a handwriting font), then **OK** or **Cancel**. Tick **Use as my default signature** and it is filled in automatically on every later form and approval (**Change** to sign differently; **Remove saved** in the popup forgets it). Approvers use the same popup.
 
 ## One screen
 
 **Purchase orders** shows the list on the left and the selected order on the right:
 - **Filters (one "Show" list, grouped):** *Mine:* To do · *By status:* Waiting for approval, Rejected (returned), Approved, Withdrawn · All orders, each with a count. The list rows are two short lines: supplier and amount, then PO number and status.
 - **Why it is waiting:** under the stepper, one line says who has it and why, e.g. "Waiting for Finance Manager. Over ZAR 50,000 incl. VAT, so the finance manager approves, then the director."
-- **The decision** sits below the order: "Did you find an error?" **No** → sign (draw or type) and Approve. **Yes** → click the wrong field(s) to flag them, give a reason, Reject. **Search** by number, supplier or requester, and filter by department.
+- **The review panel** sits below the order, in numbered steps:
+  1. *Check the requested changes* (only after a resubmission): each field the requester was asked to change, what changed, and **Correct / Still wrong**.
+  2. *Is the order correct and complete?* **Yes — approve it** or **No — it needs changes**.
+  3. **Yes:** *Sign and approve* (signature popup, then Approve). **No:** *Mark what needs changing*: click each incorrect field on the order and write what must change. A comment on every marked field is required; there is no separate reason box. **Send back for changes** returns it to the requester, and the email lists each field and comment.
+- **History tab:** a timeline, newest first, by version. Each entry shows what happened, who and when; changes show the old value crossed out → the new value; fields to change and checks are listed under each entry.
+- **Orders list:** every order shows the same plain status ("Waiting: finance"); orders waiting for you have a small dot and appear under **To do**. **Search** by number, supplier or requester, and filter by department.
 - **The selected order:** a progress line, the order in a compact layout, the **sign-off** cards (requester and every approver, with signatures and times), the approval route, and **other orders from the same supplier**.
 - **What each person sees:** the approver whose turn it is gets the decision panel; the requester gets "what to correct" when it is sent back; everyone else sees where it is and who signed.
 - **Print / save as PDF** opens a clean copy that shows who approved what, and when, with signatures.

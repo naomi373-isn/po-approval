@@ -132,6 +132,7 @@ public class User : Microsoft.AspNetCore.Identity.IdentityUser<int>
     public DateTime? SuspendedUntil { get; set; }       // expected return date (for leave); reactivating is still a manual step
     public DateTime? StatusChangedAt { get; set; }
     public string? StatusChangedBy { get; set; }
+    public string? DefaultSignature { get; set; }          // "Use as my default signature" (PNG data URL); filled in on every signature field
     public bool MustChangePassword { get; set; } = true; // new accounts and reset passwords must be changed at first sign-in
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? LastSignInAt { get; set; }

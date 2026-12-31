@@ -1,70 +1,71 @@
 @model PoApproval.Models.PurchaseOrder
 @inject PoApproval.Data.DataStore Store
 @*
-    The full trail, newest first, grouped by version: every decision, every mark, every correction (before → after)
-    and every check of a correction. Nothing here is ever changed or removed.
+    The full trail as a timeline, newest first, grouped by version: every decision, every field marked for change,
+    every change (old value crossed out → new value) and every check of a change. Nothing here is ever changed or removed.
 *@
 @{ var form = Store.Read(d => d.FormFor(Model).Copy()); }
-<table class="log">
-    <thead>
-        <tr><th style="width:90px">When</th><th style="width:150px">Who</th><th>What</th></tr>
-    </thead>
-    <tbody>
-        @foreach (var rev in Model.History.GroupBy(h => h.Revision).OrderByDescending(g => g.Key))
+<div class="tl">
+    @foreach (var rev in Model.History.GroupBy(h => h.Revision).OrderByDescending(g => g.Key))
+    {
+        <div class="tl-ver">Version @rev.Key</div>
+        @foreach (var h in rev.Reverse())
         {
-            <tr class="version-row"><td colspan="3">v@(rev.Key)</td></tr>
-            @foreach (var h in rev.Reverse())
-            {
-                var tone = h.Outcome is Outcome.Rejected or Outcome.Withdrawn ? "bad" : h.Outcome == Outcome.Approved ? "good" : h.Outcome == Outcome.AdminEdited ? "warn" : "";
-                <tr>
-                    <td class="when">@h.At.ToString("d MMM")<small>@h.At.ToString("HH:mm")</small></td>
-                    <td><strong>@h.UserName</strong><div class="muted small">@(h.RoleText ?? h.StepName)</div></td>
-                    <td>
-                        <span class="act @tone">@Label(h.Outcome)</span> <span class="muted small">@h.StepName</span>
-                        @if (h.Comment != null) { <div class="detail">“@h.Comment”</div> }
-                        @if (h.RestartedApprovals)
+            var tone = h.Outcome is Outcome.Rejected or Outcome.Withdrawn ? "bad" : h.Outcome == Outcome.Approved ? "good" : h.Outcome == Outcome.AdminEdited ? "warn" : "info";
+            <div class="tl-item tl-@tone">
+                <span class="tl-dot" aria-hidden="true"></span>
+                <div class="tl-head">
+                    <span class="tl-act">@Label(h.Outcome)</span>
+                    <span class="tl-who"><b>@h.UserName</b> · @(h.RoleText ?? h.StepName)</span>
+                    <span class="tl-when">@h.At.ToString("d MMM yyyy, HH:mm")</span>
+                </div>
+
+                @if (h.Comment != null) { <div class="tl-note">“@h.Comment”</div> }
+                @if (h.RestartedApprovals) { <div class="tl-meta">Amounts changed, so earlier approvals no longer count.</div> }
+
+                @if (h.Changes.Count > 0)
+                {
+                    <div class="tl-block">
+                        <div class="tl-block-h">Changes</div>
+                        @foreach (var c in h.Changes)
                         {
-                            <div class="detail muted">Amounts changed · approvals restarted</div>
+                            <div class="tl-row"><span class="tl-f">@c.Label</span><span class="tl-v"><s>@(string.IsNullOrWhiteSpace(c.Before) ? "(empty)" : c.Before)</s><span class="tl-arrow">→</span><b>@(string.IsNullOrWhiteSpace(c.After) ? "(empty)" : c.After)</b></span></div>
                         }
-                        @if (h.Changes.Count > 0)
-                        {
-                            <table class="changes">
-                                @foreach (var c in h.Changes)
-                                {
-                                    <tr><th>@c.Label</th><td class="before">@c.Before</td><td class="arrow">→</td><td class="after">@c.After</td></tr>
-                                }
-                            </table>
-                        }
+                    </div>
+                }
+                @if (h.Checks.Count > 0)
+                {
+                    <div class="tl-block">
+                        <div class="tl-block-h">Requested changes checked</div>
                         @foreach (var c in h.Checks)
                         {
-                            var checkTone = c.Result is "Resolved" or "Fixed" ? "ok" : c.Result == "Not an error" ? "grey" : "bad";
-                            <div class="note note-closed" style="--mk:@form.ColorFor(c.Section)">
-                                <span class="note-tag">@c.Label</span>
-                                <div class="flex-grow-1">@c.Comment</div>
-                                <span class="status status-@checkTone">@c.Result</span>
-                            </div>
+                            var ok = c.Result is "Resolved" or "Fixed";
+                            <div class="tl-row" style="--mk:@form.ColorFor(c.Section)"><span class="tl-f">@c.Label</span><span class="tl-v">@c.Comment</span><span class="tl-pill @(ok ? "ok" : "bad")">@(ok ? "Correct" : "Still wrong")</span></div>
                         }
+                    </div>
+                }
+                @if (h.Annotations.Count > 0)
+                {
+                    <div class="tl-block">
+                        <div class="tl-block-h">Fields to change</div>
                         @foreach (var a in h.Annotations)
                         {
-                            <div class="note" style="--mk:@form.ColorFor(a.Section)">
-                                <span class="note-tag">@a.Label</span>
-                                <div class="flex-grow-1 note-text">@a.Note</div>
-                            </div>
+                            <div class="tl-row marked" style="--mk:@form.ColorFor(a.Section)"><span class="tl-f">@a.Label</span><span class="tl-v">@a.Note</span></div>
                         }
-                        @if (h.Signature != null) { <img class="sig-img sm" src="@h.Signature" alt="Signature of @h.UserName" /> }
-                    </td>
-                </tr>
-            }
+                    </div>
+                }
+                @if (h.Signature != null) { <img class="tl-sig" src="@h.Signature" alt="Signature of @h.UserName" /> }
+            </div>
         }
-    </tbody>
-</table>
+    }
+</div>
 @functions {
     static string Label(Outcome o) => o switch
     {
         Outcome.Submitted => "Submitted",
         Outcome.Resubmitted => "Resubmitted",
         Outcome.Approved => "Approved",
-        Outcome.Rejected => "Rejected",
+        Outcome.Rejected => "Returned for changes",
         Outcome.Withdrawn => "Withdrawn",
         Outcome.AdminEdited => "Edited by admin",
         _ => o.ToString()

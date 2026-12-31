@@ -37,7 +37,7 @@
             <span><b>Withdrawn</b> by @po.RequesterName on @po.FinishedAt?.ToString("d MMM yyyy").</span>
             break;
         case Stage.ReturnedToRequester:
-            <span><b>Rejected</b> by @lastReject?.UserName@(lastReject?.Comment != null ? $": “{lastReject.Comment}”" : ".") With @po.RequesterName to fix or withdraw.</span>
+            <span><b>Returned for changes</b> by @lastReject?.UserName (@po.OpenIssues.Count field@(po.OpenIssues.Count == 1 ? "" : "s")). With @po.RequesterName to change and resubmit, or withdraw.</span>
             break;
         default:
             <span>@(Model.CanReview ? "Waiting for you" : $"Waiting for {Model.AssigneeName ?? "someone in this role"}") (@Model.StepName). <span class="muted">@Model.RouteReason</span></span>
@@ -83,73 +83,95 @@
     @* ---------- What happens next, below the order ---------- *@
     @if (Model.CanReview)
     {
+        var n = 0;
         <form method="post" asp-page="/Orders" asp-page-handler="Review" asp-route-id="@po.Id" asp-route-f="@Model.Filter" asp-route-q="@Model.Query" asp-route-dept="@Model.Dept"
               id="action-form" class="decide" data-confirm="Are you sure?"
               data-po="@po.Number" data-total="@po.TotalText" data-next="@Model.NextStepName" data-requester="@po.RequesterName">
             <input type="hidden" name="action" id="action" />
-            <h3>Your decision</h3>
+            <div class="decide-head">
+                <h3>Review this order</h3>
+                <span>@Model.StepName approval</span>
+            </div>
 
             @if (earlier.Count > 0)
             {
-                <div class="lbl">Check the corrections</div>
-                @foreach (var i in earlier)
-                {
-                    var change = ChangeFor(i.Section);
-                    <div class="chk" style="--mk:@Model.Form.ColorFor(i.Section)">
-                        <div class="chk-t"><b>@i.Label</b> @i.Comment</div>
-                        <div class="chk-change @(change == "" ? "none" : "")">@(change == "" ? "Not changed" : change)</div>
-                        <select class="form-select form-select-sm check-select" name="checks[@i.Id]" aria-label="@i.Label corrected?">
-                            <option value="">Check…</option>
-                            <option value="fixed">Fixed</option>
-                            <option value="stillwrong">Still wrong</option>
-                        </select>
+                <section class="step">
+                    <div class="step-h"><span class="step-n">@(++n)</span>Check the requested changes</div>
+                    <p class="step-sub">@po.RequesterName was asked to change the fields below. Confirm whether each one is now correct.</p>
+                    <div class="chk-list">
+                        @foreach (var i in earlier)
+                        {
+                            var change = ChangeFor(i.Section);
+                            <div class="chk-row" style="--mk:@Model.Form.ColorFor(i.Section)">
+                                <div class="chk-field">@i.Label</div>
+                                <div class="chk-body">
+                                    <div class="chk-asked"><span>Requested</span>@i.Comment</div>
+                                    <div class="chk-done @(change == "" ? "none" : "")"><span>Changed</span>@(change == "" ? "Not changed" : change)</div>
+                                </div>
+                                <div class="seg" role="radiogroup" aria-label="Is @i.Label correct now?">
+                                    <label><input type="radio" class="check-radio" name="checks[@i.Id]" value="fixed" /><span>Correct</span></label>
+                                    <label class="neg"><input type="radio" class="check-radio" name="checks[@i.Id]" value="stillwrong" /><span>Still wrong</span></label>
+                                </div>
+                            </div>
+                        }
                     </div>
-                }
+                </section>
             }
 
-            <div class="lbl">Did you find an error?</div>
-            <div class="found" role="radiogroup" aria-label="Did you find an error?">
-                <label class="found-opt"><input type="radio" name="found" value="no" /> <span>No, it’s correct</span></label>
-                <label class="found-opt"><input type="radio" name="found" value="yes" /> <span>Yes, there’s an error</span></label>
-            </div>
+            <section class="step">
+                <div class="step-h"><span class="step-n">@(++n)</span>Is the order correct and complete?</div>
+                <div class="found" role="radiogroup" aria-label="Is the order correct and complete?">
+                    <label class="found-opt"><input type="radio" name="found" value="no" /> <span><b>Yes</b> — approve it</span></label>
+                    <label class="found-opt neg"><input type="radio" name="found" value="yes" /> <span><b>No</b> — it needs changes</span></label>
+                </div>
+            </section>
 
-            <div class="when" data-when="no" hidden>
-                <div class="lbl">Sign to approve</div>
-                @await Html.PartialAsync("_SignaturePad", ("signature", $"{Model.Me.Name} · {Model.Me.RoleText}"))
-                <div class="decide-foot">
-                    <span class="muted small">Next: @Model.NextStepName</span>
-                    <button type="submit" class="btn btn-success" id="approve-btn" data-action="Approve">Approve</button>
+            <section class="step when" data-when="no" hidden>
+                <div class="step-h"><span class="step-n">@(n + 1)</span>Sign and approve</div>
+                <div class="approve-row">
+                    @await Html.PartialAsync("_SignaturePad", ("signature", $"{Model.Me.Name} · {Model.Me.RoleText}"))
+                    <div class="approve-act">
+                        <button type="submit" class="btn btn-success" id="approve-btn" data-action="Approve">Approve</button>
+                        <span class="muted small">Next: @Model.NextStepName</span>
+                    </div>
                 </div>
                 <div class="lock-note" id="approve-locked" hidden></div>
-            </div>
+            </section>
 
-            <div class="when" data-when="yes" hidden>
-                <div class="hint-line" id="cards-empty">Click the wrong field(s) above to flag them.</div>
+            <section class="step when" data-when="yes" hidden>
+                <div class="step-h"><span class="step-n">@(n + 1)</span>Mark what needs changing</div>
+                <p class="step-sub">Click each incorrect field on the order above and explain what must change. A comment is required for every marked field.</p>
+                <div class="hint-line" id="cards-empty">No fields marked yet.</div>
                 <div id="cards"></div>
                 <span id="card-count" hidden>0</span>
-                <textarea class="form-control mt-2" id="overall" name="comment" rows="2" maxlength="1000" placeholder="Reason for rejecting" aria-label="Reason"></textarea>
                 <div class="decide-foot">
-                    <span class="muted small">Goes back to @po.RequesterName</span>
-                    <button type="submit" class="btn btn-danger" id="reject-btn" data-action="Reject">Reject</button>
+                    <span class="muted small">The order goes back to @po.RequesterName.</span>
+                    <button type="submit" class="btn btn-danger" id="reject-btn" data-action="Reject">Send back for changes</button>
                 </div>
-            </div>
-            <div id="client-error" class="err mt-2" role="alert"></div>
+            </section>
+            <div id="client-error" class="err" role="alert"></div>
         </form>
     }
     else if (Model.CanFix)
     {
         <div class="decide bad">
-            <h3>Rejected: fix it or withdraw it</h3>
+            <div class="decide-head"><h3>Changes requested</h3><span>by @lastReject?.UserName</span></div>
+            <p class="step-sub">Please change the following, then resubmit the order. If it is no longer needed, withdraw it.</p>
             @if (earlier.Count > 0)
             {
-                <ul class="fix-list">@foreach (var i in earlier) { <li><b>@i.Label</b> @i.Comment</li> }</ul>
+                <div class="chk-list">
+                    @foreach (var i in earlier)
+                    {
+                        <div class="chk-row compact" style="--mk:@Model.Form.ColorFor(i.Section)"><div class="chk-field">@i.Label</div><div class="chk-body">@i.Comment</div></div>
+                    }
+                </div>
             }
             <div class="decide-foot">
                 <form method="post" asp-page="/Orders" asp-page-handler="Withdraw" asp-route-id="@po.Id" asp-route-f="@Model.Filter"
-                      data-confirm="Withdraw @po.Number?" data-confirm-body="It closes for good." data-confirm-ok="Withdraw" data-confirm-tone="danger">
-                    <button class="btn btn-link text-danger" type="submit">Withdraw</button>
+                      data-confirm="Withdraw @po.Number?" data-confirm-body="The order will be closed and cannot be reopened." data-confirm-ok="Withdraw" data-confirm-tone="danger">
+                    <button class="btn btn-link text-danger" type="submit">Withdraw order</button>
                 </form>
-                <a class="btn btn-primary" asp-page="/Requests/Edit" asp-route-id="@po.Id">Fix &amp; resubmit</a>
+                <a class="btn btn-primary" asp-page="/Requests/Edit" asp-route-id="@po.Id">Make changes &amp; resubmit</a>
             </div>
         </div>
     }

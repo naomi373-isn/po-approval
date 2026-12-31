@@ -243,9 +243,8 @@ public class OrdersModel : PageModel
     {
         if (o.Stage == Stage.Approved) return ("Approved", "ok");
         if (o.Stage == Stage.Withdrawn) return ("Withdrawn", "grey");
-        if (o.AssigneeId == me.Id)
-            return o.Stage == Stage.ReturnedToRequester ? ("Rejected · fix it", "bad") : ("Your turn", "warn");
-        if (o.Stage == Stage.ReturnedToRequester) return ("Rejected", "bad");
-        return ($"Waiting: {WorkflowService.ShortStatus(o.Stage).ToLowerInvariant()}", "grey");
+        if (o.Stage == Stage.ReturnedToRequester) return o.AssigneeId == me.Id ? ("Rejected · fix it", "bad") : ("Rejected", "bad");
+        // Same wording for everyone ("Waiting: finance"); orders waiting for this person keep the small dot and the To do filter.
+        return ($"Waiting: {WorkflowService.ShortStatus(o.Stage).ToLowerInvariant()}", o.AssigneeId == me.Id ? "warn" : "grey");
     }
 }

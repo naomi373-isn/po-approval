@@ -1,20 +1,17 @@
 @model (string Name, string Hint)
-@* A signature: draw it (mouse, finger, pen) or type your name. Either way it is saved as a small picture (PNG). *@
-<div class="sigpad" data-sigpad>
-    <div class="sig-tabs" role="tablist">
-        <button type="button" class="on" data-mode="draw" role="tab">Draw</button>
-        <button type="button" data-mode="type" role="tab">Type</button>
-    </div>
-    <input class="form-control sig-type" type="text" maxlength="60" placeholder="Type your full name, e.g. John Doe" aria-label="Type your name to sign" hidden />
-    <div class="sig-box">
-        <canvas width="560" height="110" aria-label="Signature"></canvas>
-        <div class="sigpad-line"></div>
-        <span class="sigpad-placeholder">Sign here</span>
-    </div>
+@*
+    A signature field: a small box that opens the signature popup (draw or type, then OK / Cancel).
+    If the person saved a default signature, it is filled in already; "Change" opens the popup.
+    The signature is sent as a small PNG picture in the hidden input.
+*@
+<div class="sigfield" data-sigfield>
     <input type="hidden" name="@Model.Name" value="" />
-    <div class="sigpad-bar">
-        <span class="muted small">@Model.Hint</span>
-        <span class="sigpad-ok" hidden>✓ Signed</span>
-        <button type="button" class="btn btn-sm btn-link sigpad-clear">Clear</button>
+    <button type="button" class="sigfield-box" aria-label="Sign">
+        <img class="sigfield-img" alt="Your signature" hidden />
+        <span class="sigfield-empty">✎ Click to sign</span>
+    </button>
+    <div class="sigfield-meta">
+        <span class="sigfield-hint">@Model.Hint</span>
+        <button type="button" class="sigfield-change" hidden>Change</button>
     </div>
 </div>

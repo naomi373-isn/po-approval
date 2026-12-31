@@ -1,4 +1,4 @@
-@* The decision: "Did you find an error?" → No: sign and approve · Yes: flag fields, give a reason, reject.
+@* The decision: "Is the order correct and complete?" → Yes: sign and approve · No: mark fields (comment each), send back.
    The server checks the same rules again. *@
 <script>
 (() => {
@@ -10,9 +10,9 @@
     const errorText = document.getElementById('client-error');
     const template = document.getElementById('card-template');
     const sections = [...document.querySelectorAll('#po-sections .sec')];
-    const checks = [...document.querySelectorAll('.check-select')];
+    const checkGroups = [...new Set([...document.querySelectorAll('.check-radio')].map(r => r.name))];
+    const checkValue = name => document.querySelector(`.check-radio[name="${name}"]:checked`)?.value ?? '';
     const signature = form.querySelector('input[name=signature]');
-    const reason = document.getElementById('overall');
     const choices = [...form.querySelectorAll('input[name=found]')];
     const cardFor = sec => cards.querySelector(`.ccard[data-code="${sec.dataset.code}"]`);
     const found = () => choices.find(c => c.checked)?.value ?? '';
@@ -34,7 +34,7 @@
         card.querySelector('.ccard-label').textContent = sec.dataset.label;
         const box = card.querySelector('textarea');
         box.name = `notes[${sec.dataset.code}]`;
-        box.placeholder = 'What’s wrong?';
+        box.placeholder = 'What must change? (required)';
         box.addEventListener('input', refresh);
         card.querySelector('.ccard-remove').addEventListener('click', () => unflag(sec));
         cards.appendChild(card);
@@ -50,11 +50,11 @@
     });
 
     function state() {
-        const unchecked = checks.filter(c => !c.value).length;
-        const stillWrong = checks.filter(c => c.value === 'stillwrong').length;
+        const unchecked = checkGroups.filter(n => !checkValue(n)).length;
+        const stillWrong = checkGroups.filter(n => checkValue(n) === 'stillwrong').length;
         const flags = cards.children.length;
         const emptyNotes = [...cards.querySelectorAll('textarea')].filter(t => !t.value.trim()).length;
-        return { unchecked, open: stillWrong + flags, emptyNotes, signed: !!signature.value, reason: !!reason.value.trim() };
+        return { unchecked, open: stillWrong + flags, emptyNotes, signed: !!signature.value };
     }
 
     function refresh() {
@@ -65,35 +65,34 @@
         });
         count.textContent = cards.children.length;
         emptyMsg.hidden = cards.children.length > 0;
-        checks.forEach(c => c.className = 'form-select form-select-sm check-select ' + ({ '': 'st-pending', fixed: 'st-fixed', stillwrong: 'st-wrong' })[c.value]);
 
         const s = state();
-        const locked = s.unchecked ? `${s.unchecked} correction(s) to check` : s.open ? `${s.open} error(s) flagged` : '';
+        const locked = s.unchecked ? `confirm the ${s.unchecked} requested change(s) above first` : s.open ? `${s.open} field(s) marked as incorrect` : '';
         document.getElementById('approve-btn').disabled = !!locked;
         const lock = document.getElementById('approve-locked');
         lock.hidden = !locked;
-        lock.textContent = locked ? `Approve locked: ${locked}` : '';
+        lock.textContent = locked ? `You can approve once nothing is incorrect: ${locked}.` : '';
     }
 
-    checks.forEach(c => c.addEventListener('change', () => { if (c.value === 'stillwrong') choose('yes'); else refresh(); }));
+    document.querySelectorAll('.check-radio').forEach(c => c.addEventListener('change', () => { if (c.value === 'stillwrong') choose('yes'); else refresh(); }));
     form.addEventListener('signed', refresh);
 
     form.addEventListener('beforeconfirm', e => {
         const s = state();
         const act = e.detail.submitter?.dataset.action;
         let problem = '';
-        if (act === 'Approve' && s.unchecked) problem = 'Check every correction first.';
-        else if (act === 'Approve' && s.open) problem = 'There are errors flagged: reject instead.';
-        else if (act === 'Approve' && !s.signed) problem = 'Sign first (draw or type your name).';
-        else if (act === 'Reject' && !s.reason) problem = 'Give a reason for rejecting.';
-        else if (act === 'Reject' && s.emptyNotes) problem = 'Say what’s wrong for each flagged field.';
+        if (act === 'Approve' && s.unchecked) problem = 'Confirm each requested change first.';
+        else if (act === 'Approve' && s.open) problem = 'Some fields are marked as incorrect. Send the order back instead.';
+        else if (act === 'Approve' && !s.signed) problem = 'Please sign before approving.';
+        else if (act === 'Reject' && s.open === 0) problem = 'Mark at least one incorrect field on the order above.';
+        else if (act === 'Reject' && s.emptyNotes) problem = 'Add a comment to every marked field.';
         if (problem) { e.preventDefault(); errorText.textContent = problem; return; }
 
         actionInput.value = act;
         const d = form.dataset;
         const text = {
             Approve: [`Approve ${d.po}?`, `${d.total} · next: ${d.next}`, 'Approve', 'success'],
-            Reject: [`Reject ${d.po}?`, `It goes back to ${d.requester}.`, 'Reject', 'danger'],
+            Reject: [`Send ${d.po} back for changes?`, `It goes back to ${d.requester} to change and resubmit.`, 'Send back', 'danger'],
         }[act];
         e.detail.confirm = { title: text[0], body: text[1], ok: text[2], tone: text[3] };
     });

@@ -19,6 +19,7 @@ public static class SchemaUpgrader
         (3, "Notifications", "NextAttemptAt", "ALTER TABLE \"Notifications\" ADD COLUMN \"NextAttemptAt\" TEXT NULL"),
         (4, "Notifications", "SentAt",        "ALTER TABLE \"Notifications\" ADD COLUMN \"SentAt\" TEXT NULL"),
         (5, "Notifications", "LastError",     "ALTER TABLE \"Notifications\" ADD COLUMN \"LastError\" TEXT NULL"),
+        (6, "AspNetUsers",   "DefaultSignature", "ALTER TABLE \"AspNetUsers\" ADD COLUMN \"DefaultSignature\" TEXT NULL"),
     };
 
     public static int Latest => Steps.Max(s => s.Version);
